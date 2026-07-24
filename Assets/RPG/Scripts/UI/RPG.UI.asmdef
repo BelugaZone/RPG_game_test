@@ -1,0 +1,21 @@
+{
+    "name": "RPG.UI",
+    "rootNamespace": "RPG.UI",
+    "references": [
+        "RPG.Core",
+        "RPG.Player",
+        "RPG.Data",
+        "RPG.Interaction",
+        "RPG.UIMessages",
+        "Unity.TextMeshPro"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

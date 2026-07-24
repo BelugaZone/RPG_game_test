@@ -1,0 +1,18 @@
+{
+    "name": "RPG.Interaction",
+    "rootNamespace": "RPG.Interaction",
+    "references": [
+        "RPG.Core",
+        "RPG.Data",
+        "RPG.UIMessages"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

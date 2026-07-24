@@ -1,0 +1,68 @@
+# ==========================
+# Unity generated .gitignore
+# https://github.com/github/gitignore/blob/main/Unity.gitignore
+# ==========================
+
+# ----- Unity folders (machine-generated, do not commit) -----
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+# ----- Asset meta files (KEEP these) -----
+# *.pidb is an old MonoDevelop cache, safe to ignore
+*.pidb
+
+# ----- Visual Studio / Rider / MonoDevelop -----
+*.csproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.mdb
+*.opendb
+*.VC.db
+.vs/
+.idea/
+.idea/
+
+# ----- OS files -----
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# ----- Builds / exports -----
+*.apk
+*.aab
+*.ipa
+*.unitypackage
+*.app
+
+# ----- Crash/exception files -----
+crashlytics-build.properties
+sysinfo.txt
+
+# ----- Burst / HPC# cache -----
+BurstCache/
+
+# ----- Claude / superpowers local state (keep skills/specs, ignore caches) -----
+.claude/projects/
+.claude/todos/
+.claude/shell-snapshots/
+.claude/statsig/
+
+# Keep .superpowers content (specs/plans) — comment out if you want to ignore it
+# .superpowers/
