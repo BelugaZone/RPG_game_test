@@ -3,7 +3,8 @@
     "rootNamespace": "RPG.Player",
     "references": [
         "RPG.Core",
-        "RPG.Data"
+        "RPG.Data",
+        "RPG.Gameplay"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
