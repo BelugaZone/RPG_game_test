@@ -1,6 +1,6 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.EventSystems;
 using TMPro;
 using RPG.Core;
 using RPG.Player;
@@ -10,24 +10,33 @@ namespace RPG.UI
     /// <summary>
     /// 暗黑式装备/背包一体面板：
     ///   左侧 = 角色模型实时预览（RenderTexture + 专用预览相机）
-    ///   右侧 = 已装备槽（Weapon/Shield，点击卸下回背包）+ 背包网格（点击装备/替换）
-    /// 换装不再是独立面板，直接在这里完成。
+    ///   右侧 = 已装备槽（Weapon/Shield）+ 背包网格
+    /// 换装/拆卸完全通过拖拽完成（点击已移除）。
+    /// 背包网格固定槽位池化，Refresh 只填数据不重建。
     /// </summary>
     public class InventoryPanel : UIPanel
     {
         [Header("Wiring")]
         public InventoryModel Model;
-        public Transform SlotGridRoot;          // 右侧背包格子容器（GridLayoutGroup）
-        public Transform EquipSlotsRoot;        // 已装备槽容器（Weapon/Shield 两个格子）
-        public GameObject SlotButtonPrefab;     // 复用 EquipmentSlotButton.prefab
+        public Transform SlotGridRoot;          // 背包格子容器（GridLayoutGroup）
+        public Transform EquipSlotsRoot;        // 装备槽容器（Weapon/Shield）
+        public GameObject SlotPrefab;           // InventorySlot.prefab
         public RawImage PreviewImage;           // 左侧模型预览
         public TMP_Text EquipmentHeader;        // 可选：当前装备文字
+        public DragGhost Ghost;                 // 拖拽幽灵（场景中挂载）
 
         [Header("Preview")]
         public Vector3 PreviewOffset = new Vector3(0f, 1f, 2.6f);
         public float PreviewFov = 30f;
 
+        [Header("Grid")]
+        public int BackpackCapacity = 24;
+
         static readonly string[] EquipSlots = { "Weapon", "Shield" };
+
+        readonly List<InventorySlot> _backpackSlots = new List<InventorySlot>();
+        readonly Dictionary<string, InventorySlot> _equipSlots = new Dictionary<string, InventorySlot>();
+        InventorySlot _dragSource;
 
         Camera _previewCam;
         RenderTexture _previewRT;
@@ -36,17 +45,10 @@ namespace RPG.UI
 
         protected override void Awake()
         {
-            // 先让基类把面板初始化为隐藏状态（CanvasGroup.alpha = 0，不拦截射线）
             base.Awake();
-            // 注意：不能在这里 gameObject.SetActive(false)。
-            // B 键的监听在本脚本的 Update 里，GameObject 被禁用后 Update 不会执行，
-            // 面板将永远无法被重新激活（死锁）。初始隐藏已由基类 CanvasGroup 完成。
         }
 
-        void Start()
-        {
-            BuildAll();
-        }
+        void Start() { BuildAll(); }
 
         void OnDestroy()
         {
@@ -66,12 +68,10 @@ namespace RPG.UI
                 if (IsOpen) UIManager.Instance.ClosePanel();
                 else if (!UIManager.Instance.HasOpenPanel)
                 {
-                    // 面板物体可能被禁用（初始隐藏），先激活再打开，否则淡入协程无法启动
                     if (!gameObject.activeSelf) gameObject.SetActive(true);
                     UIManager.Instance.OpenPanel(this);
                 }
             }
-            // 面板开关时同步 Preview 层（IsOpen 由 UIPanel 基类维护）
             if (_playerModel != null && _previewLayer >= 0)
             {
                 if (IsOpen && _playerModel.gameObject.layer != _previewLayer)
@@ -87,10 +87,7 @@ namespace RPG.UI
                 SetLayerRecursively(_playerModel, _restoreLayer);
         }
 
-        protected virtual void OnEnable()
-        {
-            if (IsOpen) Refresh();
-        }
+        protected virtual void OnEnable() { if (IsOpen) Refresh(); }
 
         void BuildAll()
         {
@@ -99,48 +96,93 @@ namespace RPG.UI
             EventBus.Subscribe<InventoryChanged>(OnInvChanged);
             EventBus.Subscribe<EquipmentChanged>(OnEqChanged);
             BuildEquipSlots();
+            BuildBackpack();
             SetupPreview();
             Refresh();
         }
 
+        void BuildBackpack()
+        {
+            if (SlotGridRoot == null || SlotPrefab == null) return;
+            for (int i = 0; i < BackpackCapacity; i++)
+            {
+                var go = Instantiate(SlotPrefab, SlotGridRoot);
+                go.name = "BackpackSlot_" + i;
+                var slot = go.GetComponent<InventorySlot>();
+                if (slot == null) { Debug.LogError("[InventoryPanel] SlotPrefab 缺少 InventorySlot 组件", this); continue; }
+                slot.Init(this);
+                slot.Kind = SlotKind.Backpack;
+                slot.Index = i;
+                _backpackSlots.Add(slot);
+            }
+        }
+
         void BuildEquipSlots()
         {
-            if (EquipSlotsRoot == null || SlotButtonPrefab == null) return;
-            foreach (var slot in EquipSlots)
+            if (EquipSlotsRoot == null || SlotPrefab == null) return;
+            foreach (var key in EquipSlots)
             {
-                var go = Instantiate(SlotButtonPrefab, EquipSlotsRoot);
-                go.name = "EquipSlot_" + slot;
-                var captured = slot;
-                go.GetComponent<Button>().onClick.AddListener(() => OnEquipSlotClicked(captured));
+                var go = Instantiate(SlotPrefab, EquipSlotsRoot);
+                go.name = "EquipSlot_" + key;
+                var slot = go.GetComponent<InventorySlot>();
+                if (slot == null) continue;
+                slot.Init(this);
+                slot.Kind = SlotKind.Equip;
+                slot.EquipKey = key;
+                _equipSlots[key] = slot;
             }
         }
 
-        void OnEquipSlotClicked(string slot)
+        // ---- 拖拽逻辑（槽位只报事件，移动在此集中处理）----
+
+        public void BeginDrag(InventorySlot s)
         {
-            var em = EquipmentManager.Instance;
-            if (em == null || !em.Current.TryGetValue(slot, out var itemId)) return;
-            // 卸下 → 回背包
-            var def = em.FindDef(itemId);
-            em.Unequip(slot);
-            if (Model != null && def != null) Model.Add(def);
+            if (s == null || s.Item == null) return;
+            _dragSource = s;
+            if (Ghost != null) Ghost.Show(ItemIconFactory.Get(s.Item));
         }
 
-        void OnBackpackItemClicked(ItemDef item)
+        public void EndDrag()
         {
-            if (item == null) return;
-            var em = EquipmentManager.Instance;
-            if (em == null) return;
-            var eqDef = item as EquipmentDef;
-            if (eqDef == null) return; // 消耗品等不可装备
-            if (Model != null) Model.Remove(item);
-            // 同槽位旧装备回背包（替换换装）
-            if (em.Current.TryGetValue(eqDef.Slot, out var oldId))
-            {
-                var oldDef = em.FindDef(oldId);
-                if (oldDef != null && Model != null) Model.Add(oldDef);
-            }
-            em.Equip(eqDef);
+            _dragSource = null;
+            if (Ghost != null) Ghost.Hide();
         }
+
+        public void DropOnto(InventorySlot dst)
+        {
+            var src = _dragSource;
+            if (src == null || src == dst) return;
+            var em = EquipmentManager.Instance;
+            var model = Model;
+            if (em == null || model == null) return;
+
+            if (src.Kind == SlotKind.Backpack && dst.Kind == SlotKind.Equip)
+            {
+                var eq = src.Item as EquipmentDef;
+                if (eq == null || eq.Slot != dst.EquipKey) return;           // 类型不符 → 拒绝
+                model.Remove(eq);
+                if (em.Current.TryGetValue(dst.EquipKey, out var oldId))
+                {
+                    var oldDef = em.FindDef(oldId);
+                    if (oldDef != null) model.Add(oldDef);
+                }
+                em.Equip(eq);
+            }
+            else if (src.Kind == SlotKind.Equip && dst.Kind == SlotKind.Backpack)
+            {
+                if (!em.Current.TryGetValue(src.EquipKey, out var id)) return;
+                var def = em.FindDef(id);
+                em.Unequip(src.EquipKey);
+                if (def != null) model.Add(def);
+            }
+            else if (src.Kind == SlotKind.Equip && dst.Kind == SlotKind.Equip)
+            {
+                return; // 跨装备槽类型不合法 → 拒绝
+            }
+            // 背包→背包：no-op（重排不在范围内）
+        }
+
+        // ---- Refresh（只填数据，不 Destroy/Instantiate）----
 
         void Refresh()
         {
@@ -153,40 +195,57 @@ namespace RPG.UI
         {
             if (EquipSlotsRoot == null) return;
             var em = EquipmentManager.Instance;
-            for (int i = 0; i < EquipSlotsRoot.childCount && i < EquipSlots.Length; i++)
+            foreach (var kv in _equipSlots)
             {
-                var child = EquipSlotsRoot.GetChild(i);
-                var label = child.GetComponentInChildren<TMP_Text>();
-                string itemId = em != null && em.Current.TryGetValue(EquipSlots[i], out var id) ? id : null;
-                if (label != null) label.text = string.IsNullOrEmpty(itemId) ? EquipSlots[i] + "\n(空)" : EquipSlots[i] + "\n" + itemId;
+                var s = kv.Value;
+                if (s == null) continue;
+                string id = em != null && em.Current.TryGetValue(kv.Key, out var x) ? x : null;
+                var def = id != null ? em.FindDef(id) : null;
+                s.Item = def;
+                if (def == null)
+                {
+                    if (s.Icon != null) s.Icon.enabled = false;
+                    if (s.Label != null) s.Label.text = kv.Key;
+                }
+                else
+                {
+                    if (s.Icon != null) { s.Icon.enabled = true; s.Icon.sprite = ItemIconFactory.Get(def); }
+                    if (s.Label != null) s.Label.text = "";
+                }
             }
             if (EquipmentHeader != null)
             {
                 string w = em != null && em.Current.TryGetValue("Weapon", out var wid) ? wid : "-";
-                string s = em != null && em.Current.TryGetValue("Shield", out var sid) ? sid : "-";
-                EquipmentHeader.text = "Weapon: " + w + "   Shield: " + s;
+                string sh = em != null && em.Current.TryGetValue("Shield", out var sid) ? sid : "-";
+                EquipmentHeader.text = "Weapon: " + w + "   Shield: " + sh;
             }
         }
 
         void RefreshBackpack()
         {
-            if (SlotGridRoot == null || SlotButtonPrefab == null) return;
-            for (int i = SlotGridRoot.childCount - 1; i >= 0; i--)
-                Destroy(SlotGridRoot.GetChild(i).gameObject);
+            if (SlotGridRoot == null) return;
             if (Model == null) return;
-            foreach (var item in Model.Items)
+            var items = Model.Items;
+            for (int i = 0; i < _backpackSlots.Count; i++)
             {
-                if (item == null) continue;
-                var go = Instantiate(SlotButtonPrefab, SlotGridRoot);
-                var label = go.GetComponentInChildren<TMP_Text>();
-                if (label != null) label.text = item.DisplayName;
-                var captured = item;
-                var btn = go.GetComponent<Button>();
-                if (btn != null) btn.onClick.AddListener(() => OnBackpackItemClicked(captured));
-                // 可装备的高亮提示：EquipmentDef 实例在文字后加标记
-                if (captured is EquipmentDef && label != null) label.text += " [E]";
+                var s = _backpackSlots[i];
+                if (s == null) continue;
+                var item = i < items.Count ? items[i] : null;
+                s.Item = item;
+                if (item == null)
+                {
+                    if (s.Icon != null) s.Icon.enabled = false;
+                    if (s.Label != null) s.Label.text = "";
+                }
+                else
+                {
+                    if (s.Icon != null) { s.Icon.enabled = true; s.Icon.sprite = ItemIconFactory.Get(item); }
+                    if (s.Label != null) s.Label.text = item is EquipmentDef ? "[E]" : "";
+                }
             }
         }
+
+        // ---- 预览（原逻辑不动）----
 
         void SetupPreview()
         {
@@ -211,9 +270,8 @@ namespace RPG.UI
             _previewCam.fieldOfView = PreviewFov;
             _previewCam.cullingMask = 1 << layer;
             _previewCam.targetTexture = _previewRT;
-            _previewCam.enabled = false; // 手动渲染
+            _previewCam.enabled = false;
 
-            // 打开面板期间把玩家模型挪到 Preview 层（在 Update 打开时执行，此处只记录层号）
             _previewLayer = layer;
             _restoreLayer = pc.gameObject.layer;
         }
@@ -229,7 +287,7 @@ namespace RPG.UI
             _previewCam.Render();
         }
 
-        protected virtual void OnDisable() { /* keep layer while fading */ }
+        protected virtual void OnDisable() { }
 
         void TeardownPreview()
         {
