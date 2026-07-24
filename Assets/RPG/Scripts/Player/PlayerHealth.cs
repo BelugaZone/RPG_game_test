@@ -8,7 +8,17 @@ namespace RPG.Player
     {
         public static PlayerHealth Instance { get; private set; }
 
-        void Awake() { Instance = this; }
+        void Awake()
+        {
+            Instance = this;
+            PlayerDamageBus.Handler = TakeDamage;
+        }
+
+        void OnDestroy()
+        {
+            if (PlayerDamageBus.Handler == TakeDamage)
+                PlayerDamageBus.Handler = null;
+        }
 
         public void TakeDamage(int dmg)
         {
