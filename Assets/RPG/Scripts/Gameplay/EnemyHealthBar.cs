@@ -23,7 +23,11 @@ namespace RPG.Gameplay
         }
 
         void OnEnable()  { EventBus.Subscribe<HealthChanged>(OnHealthChanged); }
-        void OnDisable() { EventBus.Unsubscribe<HealthChanged>(OnHealthChanged); }
+        void OnDisable()
+        {
+            _hideRoutine = null;
+            EventBus.Unsubscribe<HealthChanged>(OnHealthChanged);
+        }
 
         void OnHealthChanged(HealthChanged e)
         {

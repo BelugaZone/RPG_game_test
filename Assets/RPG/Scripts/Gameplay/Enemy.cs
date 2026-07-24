@@ -32,6 +32,7 @@ namespace RPG.Gameplay
         void OnHealthChanged(HealthChanged e)
         {
             if (e.Target != _health) return;
+            DisableHitbox();
             if (_anim != null) _anim.SetTrigger(DamageTrigger);
         }
 
@@ -39,6 +40,7 @@ namespace RPG.Gameplay
         {
             if (_player == null)
             {
+                // Deviation: player lookup via tag (not PlayerController.Instance) to avoid RPG.Gameplay → RPG.Player asmdef cycle.
                 var go = GameObject.FindWithTag("Player");
                 if (go != null) _player = go.transform;
             }

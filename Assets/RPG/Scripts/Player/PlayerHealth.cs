@@ -19,6 +19,7 @@ namespace RPG.Player
 
         void OnDestroy()
         {
+            if (Instance == this) Instance = null;
             if (PlayerDamageBus.Handler == TakeDamage)
                 PlayerDamageBus.Handler = null;
         }
