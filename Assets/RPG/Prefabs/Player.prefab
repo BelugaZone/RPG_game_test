@@ -46,6 +46,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   HitBox: {fileID: 4066659682148053213}
+  Damage: 25
 --- !u!65 &4066659682148053213
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -259,6 +260,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   HitSound: {fileID: 8300000, guid: c186f026201f1a240be08e395a4a191e, type: 3}
+--- !u!114 &915831109375925504
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 607676569}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2af27e1811a858540bc8d9dc82365dfb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!4 &5900710860338541907 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5900710859872564586, guid: 1d87e5a642aed9b4f87eb95997b75556, type: 3}

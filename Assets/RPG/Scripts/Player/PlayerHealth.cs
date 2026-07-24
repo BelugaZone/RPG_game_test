@@ -7,11 +7,14 @@ namespace RPG.Player
     public class PlayerHealth : MonoBehaviour
     {
         public static PlayerHealth Instance { get; private set; }
+        CameraFollow _cam;
 
         void Awake()
         {
             Instance = this;
             PlayerDamageBus.Handler = TakeDamage;
+            if (Camera.main != null)
+                _cam = Camera.main.GetComponent<CameraFollow>();
         }
 
         void OnDestroy()
@@ -26,6 +29,7 @@ namespace RPG.Player
             if (gs == null || gs.PlayerHP <= 0) return;
             gs.PlayerHP = Mathf.Max(0, gs.PlayerHP - dmg);
             EventBus.Publish(new HealthChanged { Target = this, HP = gs.PlayerHP, MaxHP = gs.PlayerMaxHP });
+            if (_cam != null) _cam.Shake(0.1f, 0.05f);
         }
     }
 }
