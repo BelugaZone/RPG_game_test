@@ -916,7 +916,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   OpenSound: {fileID: 8300000, guid: ea7f532451b80734b9d836de0add5404, type: 3}
-  ItemId: potion
+  ItemIds:
+  - potion
+  - potion
+  - potion
 --- !u!23 &1442075133
 MeshRenderer:
   m_ObjectHideFlags: 0
