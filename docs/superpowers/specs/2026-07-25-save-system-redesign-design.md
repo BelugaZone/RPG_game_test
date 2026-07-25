@@ -72,14 +72,41 @@ public class SaveMeta
 
 ## §2 ESC 暂停菜单 UI
 
-### `PauseMenuTrigger`（新增，挂 Player 或 Systems，RPG.UI 或 RPG.Core）
+### `UIManager`（改：单面板 → 栈式）
+
+现有 `UIManager` 只跟踪单个 `_current`，打开新面板会 hide 旧面板且无法恢复。为支持"暂停菜单 → 槽位面板 → 存完回到暂停菜单"的嵌套，改为栈式：
+
+```csharp
+readonly Stack<UIPanel> _stack = new Stack<UIPanel>();
+public UIPanel Current => _stack.Count > 0 ? _stack.Peek() : null;
+public bool HasOpenPanel => _stack.Count > 0;
+public void OpenPanel(UIPanel p)
+{
+    if (Current != null) Current.Hide();   // 隐藏下层，但保留在栈中
+    _stack.Push(p);
+    p.Show();
+    InputRouter.Instance.PushContext(InputContext.UI);
+}
+public void ClosePanel()
+{
+    if (_stack.Count == 0) return;
+    var top = _stack.Pop();
+    top.Hide();
+    InputRouter.Instance.PopContext();
+    if (_stack.Count > 0) Current.Show();  // 重新显示下层
+}
+```
+
+单面板场景（背包/换装/对话）行为与旧版一致（栈深度 1），向后兼容。
+
+### `PauseMenuTrigger`（新增，RPG.UI，挂于 Main 场景）
 
 职责：监听 `InputRouter.EscapePressed`：
 - `Current == Gameplay` 且 ESC → `UIManager.OpenPanel(pausePanel)`，`Time.timeScale = 0`。
-- `Current == UI` 且暂停菜单已开且 ESC → 关闭暂停菜单（`Time.timeScale = 1`）。
-- 不处理其他 UI 面板（背包/换装/对话）的 ESC——那些面板各自处理（如 `DialoguePanel` 已自管）。
+- `Current == UI` 且 `UIManager.Current == pausePanel`（即暂停菜单是栈顶）且 ESC → 关闭暂停菜单（`UIManager.ClosePanel()`，`Time.timeScale = 1`）。
+- 槽位面板是栈顶时不处理 ESC（由 `SaveSlotPanel` 自管关闭，见下）。
 
-> 实现注：`InputRouter.EscapePressed` 在任何 context 都会被设置（`Update` 无条件）。`PauseMenuTrigger` 需判断当前 context 与 `UIManager.HasOpenPanel` 决定开/关。挂载点：放 `RPG.UI`，挂在 Player 上（引用 PauseMenuPanel）。若放 Core 则需反射，不推荐——放 UI 更直接。
+> `InputRouter.EscapePressed` 在任何 context 都被设置，`PauseMenuTrigger` 据当前 context 与栈顶面板决定开/关。挂载点：Main 场景的一个常驻物体（UI Canvas 或 Systems），引用 `PauseMenuPanel`。放 RPG.UI 可直接调 `UIManager`，避免反射。
 
 ### `PauseMenuPanel`（新增，RPG.UI，继承 UIPanel）
 
@@ -93,10 +120,11 @@ public class SaveMeta
 
 - 3 个槽位按钮，显示：槽号 + 时间 + 场景名（空槽"空槽位"）。
 - `enum SlotMode { Save, Load }`。
-- 公开方法：`OpenSave()`、`OpenLoad()`（设模式 + 刷新显示 + push UI context）。
+- 公开方法：`OpenSave()`、`OpenLoad()`——**只设模式 + 刷新槽位显示**，**不 push UI context**（`UIManager.OpenPanel` 已 push，重复 push 会破坏 InputRouter 栈）。
 - Save 模式按钮：若槽位已有档 → 二次确认弹窗 → `SaveApplier.Instance.Save(slot, 当前场景名)` → 刷新显示 → "已保存"反馈（按钮文字短暂变"已保存"，1.5s 后还原）。空槽直接存。
 - Load 模式按钮：空槽禁用；非空 → `Time.timeScale = 1` → `SceneLoader.Instance.LoadFromSlot(slot)`。
-- 打开时 `OnEnable`/`Open*` 刷新元信息显示。
+- ESC 处理：`Update` 中若 `InputRouter.EscapePressed` 且本面板是 `UIManager.Current` → `UIManager.ClosePanel()`（关闭自己，回到下层暂停菜单或关闭）。Load 模式加载期间不响应（场景切换会替换）。
+- 打开时刷新元信息显示（`SaveSystem.GetMeta()`）。
 
 ### 场景搭建（Unity MCP）
 
