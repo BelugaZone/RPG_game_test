@@ -272,6 +272,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2af27e1811a858540bc8d9dc82365dfb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &9074233379547385060
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 607676569}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 26c7d9dd530cdf44ba9812b122f6e4bc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ArrowPrefab: {fileID: 2623602620808272334, guid: c019cdc733025b340afb1077cfdb343d, type: 3}
+  ArrowSpawnPoint: {fileID: 0}
 --- !u!4 &5900710860338541907 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5900710859872564586, guid: 1d87e5a642aed9b4f87eb95997b75556, type: 3}
