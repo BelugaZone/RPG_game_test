@@ -15,11 +15,11 @@ namespace RPG.Player
         public System.Collections.Generic.Dictionary<string, string> Current = new System.Collections.Generic.Dictionary<string, string>();
         public RPG.Data.EquipmentDef[] AllDefs;
 
-        // 槽位 → 角色内置容器子物体名
-        static readonly System.Collections.Generic.Dictionary<string, string> SlotContainers = new System.Collections.Generic.Dictionary<string, string>
+        // 槽位 → 角色内置容器子物体名列表（支持主副手等多个容器同属一个槽位）
+        static readonly System.Collections.Generic.Dictionary<string, string[]> SlotContainers = new System.Collections.Generic.Dictionary<string, string[]>
         {
-            { "Weapon", "R_hand_container" },
-            { "Shield", "L_shield_container" },
+            { "Weapon", new string[] { "R_hand_container", "L_hand_container" } },
+            { "Shield", new string[] { "L_shield_container" } },
         };
 
         void Awake()
@@ -33,8 +33,11 @@ namespace RPG.Player
             // 初始隐藏所有装备容器的网格（空手进场）
             foreach (var kv in SlotContainers)
             {
-                var container = FindBone(transform, kv.Value);
-                if (container != null) SetChildrenVisible(container, false);
+                foreach (var cName in kv.Value)
+                {
+                    var container = FindBone(transform, cName);
+                    if (container != null) SetChildrenVisible(container, false);
+                }
             }
         }
 
@@ -46,26 +49,42 @@ namespace RPG.Player
                 Debug.LogWarning("[EquipmentManager] EquipmentDef 未配置 ItemId/Slot/MeshName，跳过: " + (def != null ? def.name : "null"), def);
                 return;
             }
-            if (!SlotContainers.TryGetValue(def.Slot, out var containerName))
+            if (!SlotContainers.TryGetValue(def.Slot, out var containerNames))
             {
                 Debug.LogWarning("[EquipmentManager] 未知槽位: " + def.Slot + "（装备 " + def.ItemId + "）", this);
                 return;
             }
-            var container = FindBone(transform, containerName);
-            if (container == null)
+            
+            Transform targetMesh = null;
+            Transform targetContainer = null;
+            
+            // 同槽位先全部隐藏
+            foreach (var cName in containerNames)
             {
-                Debug.LogWarning("[EquipmentManager] 容器未找到: " + containerName + "（装备 " + def.ItemId + "）", this);
-                return;
+                var container = FindBone(transform, cName);
+                if (container != null)
+                {
+                    SetChildrenVisible(container, false);
+                    if (targetMesh == null)
+                    {
+                        var mesh = FindBone(container, def.MeshName);
+                        if (mesh != null)
+                        {
+                            targetMesh = mesh;
+                            targetContainer = container;
+                        }
+                    }
+                }
             }
-            var mesh = FindBone(container, def.MeshName);
-            if (mesh == null)
+
+            if (targetMesh == null)
             {
                 Debug.LogWarning("[EquipmentManager] 网格未找到: " + def.MeshName + "（装备 " + def.ItemId + "）", this);
                 return;
             }
-            // 同槽位先全部隐藏，再启用目标网格（替换换装）
-            SetChildrenVisible(container, false);
-            SetMeshVisible(mesh, true);
+            
+            // 启用目标网格
+            SetMeshVisible(targetMesh, true);
             Current[def.Slot] = def.ItemId;
             EventBus.Publish(new EquipmentChanged { Slot = def.Slot, Def = def });
         }
@@ -73,10 +92,13 @@ namespace RPG.Player
         public void Unequip(string slot)
         {
             if (string.IsNullOrEmpty(slot)) return;
-            if (SlotContainers.TryGetValue(slot, out var containerName))
+            if (SlotContainers.TryGetValue(slot, out var containerNames))
             {
-                var container = FindBone(transform, containerName);
-                if (container != null) SetChildrenVisible(container, false);
+                foreach (var cName in containerNames)
+                {
+                    var container = FindBone(transform, cName);
+                    if (container != null) SetChildrenVisible(container, false);
+                }
             }
             Current.Remove(slot);
             EventBus.Publish(new EquipmentChanged { Slot = slot, Def = null });
