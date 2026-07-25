@@ -11,6 +11,11 @@ namespace RPG.UI
 {
     public class SaveSlotPanel : UIPanel
     {
+        public static SaveSlotPanel Instance;
+
+        protected override void Awake() { base.Awake(); Instance = this; }
+        void OnDestroy() { if (Instance == this) Instance = null; }
+
         public enum SlotMode { Save, Load }
 
         [System.Serializable]

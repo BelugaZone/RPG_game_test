@@ -7,7 +7,6 @@ namespace RPG.UI
     public class MainMenuPanel : UIPanel
     {
         public Button ContinueButton;
-        public SaveSlotPanel SaveSlots;
 
         void Start()
         {
@@ -42,9 +41,9 @@ namespace RPG.UI
 
         public void OnContinue()
         {
-            if (SaveSlots == null) return;
-            UIManager.Instance.OpenPanel(SaveSlots);
-            SaveSlots.OpenLoad();
+            if (SaveSlotPanel.Instance == null) return;
+            UIManager.Instance.OpenPanel(SaveSlotPanel.Instance);
+            SaveSlotPanel.Instance.OpenLoad();
         }
 
         public void OnQuit() => Application.Quit();
