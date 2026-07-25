@@ -26,6 +26,16 @@ namespace RPG.Player
             if (_a == null || _a.runtimeAnimatorController == null) return;
             _a.SetTrigger("Attack");
         }
+        public void SetBowCharging(bool charging)
+        {
+            if (_a == null || _a.runtimeAnimatorController == null) return;
+            _a.SetBool("BowCharging", charging);
+        }
+        public void TriggerShootBow()
+        {
+            if (_a == null || _a.runtimeAnimatorController == null) return;
+            _a.SetTrigger("ShootBow");
+        }
         public void SetDash(bool d)
         {
             if (_a == null || _a.runtimeAnimatorController == null) return;
