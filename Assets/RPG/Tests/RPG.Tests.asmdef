@@ -1,7 +1,7 @@
 {
     "name": "RPG.Tests",
     "rootNamespace": "RPG.Tests",
-    "references": ["RPG.UI", "RPG.Data", "UnityEngine"],
+    "references": ["RPG.UI", "RPG.Data", "UnityEngine", "RPG.Core"],
     "includePlatforms": ["Editor"],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
