@@ -17,5 +17,5 @@ MonoBehaviour:
   Description: A sturdy wooden bow.
   Icon: {fileID: 21300000, guid: ffec4728673193e46957e6c0d141c8a2, type: 3}
   Slot: Weapon
-  MeshName: Bow_Mesh
+  MeshName: BRB_weapon_Bow
   IsTwoHanded: 1
