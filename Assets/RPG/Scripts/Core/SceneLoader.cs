@@ -93,14 +93,14 @@ namespace RPG.Core
 
         static void PanelCall(object panel, string method, object arg)
         {
-            if (panel == null) return;
+            if (panel == null || (panel is UnityEngine.Object uo && uo == null)) return;
             var m = panel.GetType().GetMethod(method, BindingFlags.Public | BindingFlags.Instance);
             m?.Invoke(panel, arg == null ? null : new[] { arg });
         }
 
         static void PanelSetProgress(object panel, float v)
         {
-            if (panel == null) return;
+            if (panel == null || (panel is UnityEngine.Object uo && uo == null)) return;
             var m = panel.GetType().GetMethod("SetProgress", BindingFlags.Public | BindingFlags.Instance);
             m?.Invoke(panel, new object[] { v });
         }

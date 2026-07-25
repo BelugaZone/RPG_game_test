@@ -31,7 +31,8 @@ namespace RPG.UI
         public void OnReturnToMenu()
         {
             Time.timeScale = 1f;
-            UIManager.Instance.ClosePanel();
+            // 排空面板栈（SaveSlotPanel 可能压在 PauseMenuPanel 之上），避免 InputRouter 残留 UI 上下文。
+            if (UIManager.Instance != null) UIManager.Instance.CloseAllPanels();
             if (SceneLoader.Instance != null) SceneLoader.Instance.LoadScene("MainMenu");
         }
     }

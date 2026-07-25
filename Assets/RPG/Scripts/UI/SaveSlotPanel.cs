@@ -41,6 +41,7 @@ namespace RPG.UI
 
         void OnSavePoint(SavePointTriggered _)
         {
+            if (UIManager.Instance == null) return;
             if (!IsOpen && !UIManager.Instance.HasOpenPanel)
             {
                 UIManager.Instance.OpenPanel(this);
@@ -58,6 +59,9 @@ namespace RPG.UI
             {
                 if (SaveSystem.Instance == null || !SaveSystem.Instance.HasSlot(slot)) return;
                 Time.timeScale = 1f;
+                // 场景切换会销毁所有面板，但 InputRouter 跨场景存活——先排空面板栈（含 UI 上下文），
+                // 否则加载后 Current 仍是 UI，玩家无法移动。
+                if (UIManager.Instance != null) UIManager.Instance.CloseAllPanels();
                 SceneLoader.Instance.LoadFromSlot(slot);
                 return;
             }
@@ -74,6 +78,7 @@ namespace RPG.UI
         public void OnConfirmYes()
         {
             ShowConfirm(false);
+            if (_pendingSlot < 1 || _pendingSlot > 3) return;
             DoSave(_pendingSlot);
         }
 

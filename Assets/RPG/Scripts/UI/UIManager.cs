@@ -31,5 +31,16 @@ namespace RPG.UI
             InputRouter.Instance?.PopContext();
             if (_stack.Count > 0) Current.Show();
         }
+
+        /// <summary>排空整个面板栈（含配对的 InputContext）。场景切换前调用，避免 InputRouter 残留 UI 上下文。</summary>
+        public void CloseAllPanels()
+        {
+            while (_stack.Count > 0)
+            {
+                var top = _stack.Pop();
+                top.Hide();
+                InputRouter.Instance?.PopContext();
+            }
+        }
     }
 }
