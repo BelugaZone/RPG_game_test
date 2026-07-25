@@ -97,7 +97,6 @@ namespace RPG.UI
             EventBus.Subscribe<EquipmentChanged>(OnEqChanged);
             BuildEquipSlots();
             BuildBackpack();
-            SetupPreview();
             Refresh();
         }
 
@@ -247,11 +246,12 @@ namespace RPG.UI
 
         // ---- 预览（原逻辑不动）----
 
-        void SetupPreview()
+        void TryBindPreview()
         {
             if (PreviewImage == null) return;
-            var pc = PlayerController.Instance;
-            if (pc == null) { PreviewImage.enabled = false; return; }
+            var pc = PlayerController.Instance;          // 改：用 Instance 而非局部变量缓存后立即用
+            if (pc == null) return;                      // 持久层创建时无玩家，早退
+            if (_playerModel != null) return;            // 已绑
             _playerModel = pc.transform;
 
             int layer = -1;
@@ -280,7 +280,9 @@ namespace RPG.UI
 
         void LateUpdate()
         {
-            if (_previewCam == null || _playerModel == null || !IsOpen) return;
+            if (!IsOpen) return;
+            if (_playerModel == null) TryBindPreview();          // 懒绑/重绑
+            if (_previewCam == null || _playerModel == null) return;
             Vector3 target = _playerModel.position + Vector3.up * PreviewOffset.y;
             _previewCam.transform.position = target + _playerModel.forward * PreviewOffset.z;
             _previewCam.transform.LookAt(target);
