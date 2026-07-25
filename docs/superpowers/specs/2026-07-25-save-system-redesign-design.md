@@ -132,19 +132,27 @@ public void ClosePanel()
 
 ## §3 存档点方块（交互物件）
 
+### `SavePointTriggered` 事件（新增，RPG.UIMessages）
+
+```csharp
+namespace RPG.UIMessages
+{
+    public struct SavePointTriggered { }
+}
+```
+
+`RPG.Interaction` 不引用 `RPG.UI`（且 `RPG.UI` 已引用 `RPG.Interaction`，反向引用会成环），故 `SavePoint` 不直接调 `UIManager`，而是发事件，由 UI 侧监听打开面板。
+
 ### `SavePoint`（新增，RPG.Interaction，实现 IInteractable）
 
 ```csharp
 public class SavePoint : MonoBehaviour, IInteractable
 {
-    public UIPanel SaveSlotPanel; // Inspector 拖入
     public string GetHint() => "按 F 存档";
     public void Interact()
     {
         EventBus.Publish(new InteractHintChanged { Hint = "" });
-        UIManager.Instance.OpenPanel(SaveSlotPanel);
-        var ssp = SaveSlotPanel.GetComponent<SaveSlotPanel>();
-        if (ssp != null) ssp.OpenSave();
+        EventBus.Publish(new RPG.UIMessages.SavePointTriggered());
     }
 }
 ```
@@ -153,9 +161,13 @@ public class SavePoint : MonoBehaviour, IInteractable
 - 方块打 Tag `Interactable`，挂 `BoxCollider(isTrigger)` + `SavePoint`。
 - `InteractionDetector.OnTriggerEnter` 自动捕获 hint 并显示。
 
+### `SaveSlotPanel` 监听 `SavePointTriggered`
+
+`SaveSlotPanel`（UI）`OnEnable` 订阅 `SavePointTriggered`：收到且 `!UIManager.Instance.HasOpenPanel` 时 → `UIManager.OpenPanel(this)` + `OpenSave()`。`OnDisable` 取消订阅。这样存档点触发与暂停菜单"存档"走同一面板同一入口。
+
 ### 场景搭建（Unity MCP）
 
-在 `Main` 场景 SpawnPoint 附近创建一个 Cube（缩放合适，醒目材质，例如亮蓝/黄），打 Tag `Interactable`，挂 `BoxCollider(trigger)` + `SavePoint`，拖入 `SaveSlotPanel` 引用。
+在 `Main` 场景 SpawnPoint 附近创建一个 Cube（缩放合适，醒目材质，例如亮蓝/黄），打 Tag `Interactable`，挂 `BoxCollider(trigger)` + `SavePoint`。
 
 ## §4 主菜单与加载流程衔接
 
