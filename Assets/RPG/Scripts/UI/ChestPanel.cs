@@ -76,6 +76,13 @@ namespace RPG.UI
                     if (cs == null) cs = go.AddComponent<ChestSlot>();
                     cs.Init(this, i);
                     cs.Item = _contents[i];
+                    // ChestSlot.Icon 是 AddComponent 后未接线的字段，InventorySlot.prefab 的 Icon 是子物体 "Icon"。
+                    // 自动接线：复用背包的图标渲染路径。
+                    if (cs.Icon == null)
+                    {
+                        var iconT = go.transform.Find("Icon");
+                        if (iconT != null) cs.Icon = iconT.GetComponent<UnityEngine.UI.Image>();
+                    }
                     if (cs.Icon != null)
                     {
                         cs.Icon.enabled = true;

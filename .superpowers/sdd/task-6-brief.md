@@ -1,139 +1,92 @@
-## Task 6: 背包 + Tooltip
+## Task 6: EnemyHealthBar（头顶血条，受击闪现）
 
 **Files:**
-- Create: `Assets/RPG/Scripts/Data/ItemDef.cs`
-- Create: `Assets/RPG/Scripts/UI/InventoryModel.cs`
-- Create: `Assets/RPG/Scripts/UI/InventoryPanel.cs`
-- Create: `Assets/RPG/Scripts/UI/InventorySlot.cs`
-- Create: `Assets/RPG/Scripts/UI/Tooltip.cs`
+- Create: `Assets/RPG/Scripts/Gameplay/EnemyHealthBar.cs`
 
 **Interfaces:**
-- Consumes: `UIPanel`, `UIManager`, `ItemPickedUp`, `InputRouter`
-- Produces: `InventoryModel.Add(ItemDef)`、`InventoryModel.Items`（存档用）
+- Consumes: `RPG.Gameplay.HealthChanged`（Task 1）、`Component.GetComponentInParent<Health>()`、`UnityEngine.UI.Image`、`UnityEngine.Canvas`
+- Produces: `class RPG.Gameplay.EnemyHealthBar : MonoBehaviour`，公开字段 `Fill`(Image)、`HideDelay`(float)
 
-- [ ] **Step 1: ItemDef（ScriptableObject）**
+- [ ] **Step 1: 创建 EnemyHealthBar.cs**
 
-```csharp
-using UnityEngine;
-namespace RPG.Data
-{
-    [CreateAssetMenu(menuName = "RPG/Item")]
-    public class ItemDef : ScriptableObject
-    {
-        public string ItemId;
-        public string DisplayName;
-        [TextArea] public string Description;
-        public Sprite Icon;
-    }
-}
-```
-
-- [ ] **Step 2: InventoryModel + 订阅拾取**
+用 `create_script`（path=`Assets/RPG/Scripts/Gameplay/EnemyHealthBar.cs`）：
 
 ```csharp
-using System.Collections.Generic;
+using System.Collections;
 using UnityEngine;
-using RPG.Core;
-namespace RPG.UI
-{
-    public class InventoryModel : MonoBehaviour
-    {
-        public List<RPG.Data.ItemDef> Items = new List<RPG.Data.ItemDef>();
-        public RPG.Data.ItemDef[] AllItemDefs; // 编辑器里拖入 potion 等
-        void Start() => EventBus.Subscribe<ItemPickedUp>(OnPick);
-        void OnDestroy() => EventBus.Unsubscribe<ItemPickedUp>(OnPick);
-        void OnPick(ItemPickedUp e)
-        {
-            var def = System.Array.Find(AllItemDefs, d => d.ItemId == e.ItemId);
-            if (def != null) { Items.Add(def); EventBus.Publish(new InventoryChanged()); }
-        }
-    }
-    public struct InventoryChanged { }
-}
-```
-
-- [ ] **Step 3: InventorySlot + Tooltip**
-
-```csharp
-// InventorySlot.cs
-using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.UI;
-namespace RPG.UI
-{
-    public class InventorySlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
-    {
-        public Image Icon;
-        public RPG.Data.ItemDef Item;
-        public void OnPointerEnter(PointerEventData e) { if (Item != null) Tooltip.Instance.Show(Item); }
-        public void OnPointerExit(PointerEventData e) { Tooltip.Instance.Hide(); }
-    }
-}
-```
-
-```csharp
-// Tooltip.cs
-using UnityEngine;
-using TMPro;
-namespace RPG.UI
-{
-    public class Tooltip : MonoBehaviour
-    {
-        public static Tooltip Instance;
-        public TMP_Text NameText, DescText;
-        CanvasGroup _cg;
-        void Awake() { Instance = this; _cg = GetComponent<CanvasGroup>(); _cg.alpha = 0; }
-        public void Show(RPG.Data.ItemDef item)
-        {
-            NameText.text = item.DisplayName; DescText.text = item.Description; _cg.alpha = 1;
-        }
-        public void Hide() => _cg.alpha = 0;
-        void Update() { if (_cg.alpha > 0) transform.position = Input.mousePosition + new Vector3(16, -16, 0); }
-    }
-}
-```
-
-- [ ] **Step 4: InventoryPanel**
-
-```csharp
-using UnityEngine;
 using RPG.Core;
-namespace RPG.UI
+
+namespace RPG.Gameplay
 {
-    public class InventoryPanel : UIPanel
+    public class EnemyHealthBar : MonoBehaviour
     {
-        public InventorySlot[] Slots;
-        public InventoryModel Model;
-        void Start() { EventBus.Subscribe<InventoryChanged>(_ => Refresh()); Refresh(); }
-        void Update()
+        public Image Fill;
+        public float HideDelay = 2f;
+
+        Health _health;
+        Canvas _canvas;
+        Coroutine _hideRoutine;
+
+        void Awake()
         {
-            if (InputRouter.Instance.InventoryPressed)
-            {
-                if (IsOpen) UIManager.Instance.ClosePanel();
-                else if (!UIManager.Instance.HasOpenPanel) UIManager.Instance.OpenPanel(this);
-            }
+            _canvas = GetComponentInChildren<Canvas>();
+            _health = GetComponentInParent<Health>();
+            if (Fill != null) Fill.fillAmount = 1f;
+            SetVisible(false);
         }
-        void Refresh()
+
+        void OnEnable()  { EventBus.Subscribe<HealthChanged>(OnHealthChanged); }
+        void OnDisable() { EventBus.Unsubscribe<HealthChanged>(OnHealthChanged); }
+
+        void OnHealthChanged(HealthChanged e)
         {
-            for (int i = 0; i < Slots.Length; i++)
+            if (e.Target != _health) return;
+            if (Fill != null) Fill.fillAmount = (float)e.HP / e.MaxHP;
+            SetVisible(true);
+            if (_hideRoutine != null) StopCoroutine(_hideRoutine);
+            _hideRoutine = StartCoroutine(HideAfter());
+        }
+
+        IEnumerator HideAfter()
+        {
+            yield return new WaitForSeconds(HideDelay);
+            SetVisible(false);
+            _hideRoutine = null;
+        }
+
+        void SetVisible(bool v)
+        {
+            if (_canvas != null) _canvas.gameObject.SetActive(v);
+        }
+
+        void LateUpdate()
+        {
+            if (_canvas == null || !_canvas.gameObject.activeSelf) return;
+            if (Camera.main != null)
             {
-                var item = i < Model.Items.Count ? Model.Items[i] : null;
-                Slots[i].Item = item;
-                Slots[i].Icon.sprite = item != null ? item.Icon : null;
-                Slots[i].Icon.enabled = item != null;
+                Vector3 dir = Camera.main.transform.position - _canvas.transform.position;
+                if (dir.sqrMagnitude > 0.0001f)
+                    _canvas.transform.rotation = Quaternion.LookRotation(dir);
             }
         }
     }
 }
 ```
 
-- [ ] **Step 5: 装配背包 UI**
+- [ ] **Step 2: 编译并确认零红色**
 
-unity-mcp：Canvas 下建 InventoryPanel 物体（CanvasGroup + UIPanel 继承）含 4 个槽位 Image+Icon，建 Tooltip 物体（半透明背景+两行 TMP），创建 2 个 ItemDef 资产（potion/sword）拖入 InventoryModel.AllItemDefs。
+Run: `refresh_unity(scope=scripts, compile=request, wait_for_ready=true)` + `read_console(types=["error"])`
+Expected: 无 error
 
-- [ ] **Step 6: 验证**
+- [ ] **Step 3: 提交**
 
-Play：按 B 背包淡入、角色停走、悬停槽位出 Tooltip、按 B/Esc 淡出恢复操控；开箱后物品进背包。
+```bash
+git add Assets/RPG/Scripts/Gameplay/EnemyHealthBar.cs Assets/RPG/Scripts/Gameplay/EnemyHealthBar.cs.meta
+git commit -m "feat(combat): add EnemyHealthBar (hit-popup, billboard, 2s hide)
+
+Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
+```
 
 ---
 

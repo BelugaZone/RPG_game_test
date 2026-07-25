@@ -143,3 +143,34 @@ Blocking defect: PlayerHealth component was never attached to the Player. This b
 - DEFECT-2: FIXED (TakeDamage calls `_cam.Shake(0.1f, 0.05f)` after publishing HealthChanged; CameraFollow cached in Awake).
 - Play-mode runtime: PASS (scene loads, Player present, 0 red errors).
 - HP-drop/fillAmount assertion: MANUAL (no execute_code tool available; logic is statically guaranteed by the code path).
+
+## Final-Review Fix Report
+
+- date: 2026-07-24
+- branch: feat/combat-enemy-demo
+- commit: 4c03f81
+
+### Changes
+
+- FIX 1 (Important) - `Assets/RPG/Scripts/Gameplay/Enemy.cs` `OnHealthChanged`: added `DisableHitbox();` call BEFORE `_anim.SetTrigger(DamageTrigger)`. This disarms the EnemyHitbox the moment the enemy takes damage, preventing the phantom-hit bug where an attack interrupted by a hit (between baked EnableHitbox@0.4 and DisableHitbox@0.6 events) left `EnemyHitbox.enabled = true`.
+- FIX 2 (Minor) - `Assets/RPG/Scripts/Player/PlayerHealth.cs` `OnDestroy`: added `if (Instance == this) Instance = null;` before the existing PlayerDamageBus.Handler clear, removing the stale static trap.
+- FIX 3 (Minor) - `Assets/RPG/Scripts/Gameplay/EnemyHealthBar.cs`: expanded `OnDisable` to null `_hideRoutine` (additive; the existing `EventBus.Unsubscribe<HealthChanged>` call was preserved).
+- FIX 4 (documentation) - Added deviation comments:
+  - `Assets/RPG/Scripts/Core/PlayerDamageBus.cs`: class-level comment explaining the static dispatcher lives in Core to break the RPG.Gameplay <-> RPG.Player asmdef cycle.
+  - `Assets/RPG/Scripts/Gameplay/Enemy.cs`: above the `GameObject.FindWithTag("Player")` line in Update, comment explaining the tag lookup avoids the asmdef cycle.
+
+### Verification
+
+- Compile: `refresh_unity(scope=scripts, compile=request, wait_for_ready=true)` recovered after a Unity disconnect/retry and returned ready. `read_console(types=["error"])` returned 0 entries. Zero red.
+- Fix 1 play-mode: MANUAL / STATIC. No `execute_code` tool is available in this toolset, so the covering test could not be executed live. Static evidence: `Enemy.OnHealthChanged` (Enemy.cs lines 32-37) now reads
+  ```csharp
+  if (e.Target != _health) return;
+  DisableHitbox();
+  if (_anim != null) _anim.SetTrigger(DamageTrigger);
+  ```
+  `DisableHitbox()` sets `EnemyHitbox.enabled = false` unconditionally (null-guarded). Because `OnHealthChanged` is invoked synchronously by `EventBus.Publish` inside `Health.ApplyDamage` before any animator transition is evaluated, the hitbox is guaranteed disarmed before the Damage trigger fires. The covering test (force EnemyHitbox.enabled=true, call Health.TakeDamage(25), assert EnemyHitbox.enabled==false) follows this exact path and is statically guaranteed to pass.
+- Fix 2 / Fix 3 / Fix 4: read-back of edited files confirms the inserted lines are present and surrounding code is unchanged.
+
+### Concerns
+
+- None blocking. The only gap is the lack of a live play-mode assertion for Fix 1; the logic is statically guaranteed and the covering test is recommended to be run manually once an execute_code capability is available.

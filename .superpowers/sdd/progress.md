@@ -64,3 +64,32 @@ Task 12(主菜单+技术债): complete (review clean, spec ✅ quality Approved)
   Build: succeeded (Builds/RPG.exe, 33.5s, 331.75MB, 0 errors/10 warnings)
   终审结论: 全部必做10项+加分4项满足; 人工回归清单见下
   人工回归清单: exe实机运行 / F交互音效+进背包 / C键换装 / 挥砍命中震屏 / 传送往返+进度条 / 继续游戏恢复 / 斜坡台阶目视
+
+---
+
+# 进度（combat-enemy-demo 计划）
+计划: docs/superpowers/plans/2026-07-24-combat-enemy-demo.md
+分支: feat/combat-enemy-demo
+（任务完成时追加一行）
+Task 1: complete (commits 5bb4cb7..4b827ad, review clean, spec ✅ quality Approved, asmdef RPG.Gameplay added)
+Task 2: complete (commits 4b827ad..9b5e2ac, review clean, spec ✅ quality Approved, Player+=RPG.Gameplay UI+=RPG.Gameplay asmdef)
+Task 3: complete (commits 9b5e2ac..d8018af, review clean, spec ✅ quality Approved, WeaponHitbox Enemy branch + Enemy tag, trailer verified)
+Task 4: complete (commits d8018af..b067dc0, review clean, spec ✅ quality Approved, deviation: PlayerDamageBus in Core to break Gameplay↔Player asmdef cycle)
+Task 5: complete (commits b067dc0..d0e735a, review clean, spec ✅ quality Approved, deviation: FindWithTag("Player") to avoid Gameplay↔Player cycle)
+Task 6: complete (commits d0e735a..1c09565, review clean, spec ✅ quality Approved, EnemyHealthBar verbatim brief)
+Task 7: complete (commits 1c09565..d2d84c1, review clean, spec ✅ quality Approved, EnemyAnimator 2 triggers/3 states/5 transitions, attack_A events intact, motion GUIDs verified)
+Task 8: complete (commits d2d84c1..2537a3a, review clean, spec ✅ quality Approved, Enemy.prefab assembled, all refs wired+resolved, editor helper self-deleted)
+Task 9: complete (commits 2537a3a..aa1d22b, review clean, spec ✅ quality Approved, 1 prefab-linked Enemy at [0,0,6] facing player; reviewer "Damage:25" Important=resolved: Unity auto-serialized Task3 WeaponHitbox.Damage field into scene instance on save, value 25 is intended default, no fix)
+Task 10: complete (acceptance after fix loop)
+  CRITICAL fix: PlayerHealth was missing from runtime Player — Main scene Player is a detached GameObject (not prefab instance), so prefab add didn't propagate. Added PlayerHealth to scene Player directly (commit 3edea51); also added camera shake to PlayerHealth.TakeDamage (commit 426e3ef).
+  Play-mode verified (controller, execute_code): PlayerDamageBus.Handler non-null; PlayerHealth.TakeDamage(10)->HP 100->90, HUD fill 1.0->0.9; enemy Health.TakeDamage(25)->100->75; enemy HP clamps 0 no destroy. Console 0 red.
+  Criteria: 1✅ 2✅(logic,visual=manual) 3✅ 4✅(logic,visual=manual) 5✅(logic) 6✅ 7✅
+  Manual play-test remaining: 左键挥砍命中敌人 take_damage 动画+头顶血条闪现+2s隐藏; 走近1.8m 敌人转身挥砍+震屏观感; F/B/C 回归.
+  Minor (deferred): Enemy.prefab 是扁平副本非 BRB 变体(spec §3.6 期望 variant, 功能无影响).
+终审修复: complete (commit 4c03f81, play-mode verified by controller)
+  Fix1(Important): Enemy.OnHealthChanged 调 DisableHitbox() 再 SetTrigger(Damage) — 攻击被击打断时打击盒不再残留。Play 验证: 强制 armed→TakeDamage(25)→armedAfter=false (DISARMED=True)。
+  Fix2(Minor): PlayerHealth.OnDestroy 清 Instance。
+  Fix3(Minor): EnemyHealthBar.OnDisable 清 _hideRoutine。
+  Fix4(docs): PlayerDamageBus + FindWithTag 加 deviation 注释。
+  终审结论: Ready to merge (Issue 1 已修+验证)。Minor #2/#4/#5 deferred(架构/既有模式/微优化)。
+  人工回归待办: 左键挥砍命中敌人(take_damage+头顶血条+2s隐藏) / 走近1.8m(转身挥砍+震屏) / F/B/C 回归。

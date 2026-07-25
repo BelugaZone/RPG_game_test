@@ -53,6 +53,11 @@ namespace RPG.Core
             if (InputRouter.Instance != null)
                 InputRouter.Instance.PushContext(InputContext.Loading);
 
+            // 跨场景（非槽位）转移：场景卸载前抓取当前玩家装备/HP/位置到内存，
+            // 加载后 ApplyPending 应用到新玩家。槽位读档走 Apply(slot data)，不使用此路径。
+            if (PendingLoadSlot < 0)
+                SaveApplierBridgeNoArg("CaptureCurrent");
+
             object panel = FindLoadingPanel();
             PanelCall(panel, "Show", null);
             PanelSetProgress(panel, 0f);
@@ -82,6 +87,10 @@ namespace RPG.Core
             }
             else
             {
+                // 跨场景转移：把离开场景时抓取的装备/HP 应用到新玩家。
+                // ApplyPending 内部会等一帧让 PlayerController.Awake 跑完再应用。
+                SaveApplierBridgeNoArg("ApplyPending");
+                // 若没有抓取到状态（如首次进入），退回出生点。
                 var spawn = GameObject.Find(spawnPoint);
                 if (spawn != null)
                     PlayerTeleport(spawn.transform.position, spawn.transform.eulerAngles.y);
@@ -132,6 +141,16 @@ namespace RPG.Core
             var inst = t.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
             if (inst == null) { Debug.LogWarning("[SceneLoader] SaveApplier.Instance 为 null，跳过 " + method + "。"); return; }
             t.GetMethod(method, BindingFlags.Public | BindingFlags.Instance)?.Invoke(inst, new[] { arg });
+        }
+
+        /// <summary>无参反射桥接：调用 SaveApplier 的 CaptureCurrent / ApplyPending。</summary>
+        static void SaveApplierBridgeNoArg(string method)
+        {
+            var t = System.Type.GetType("RPG.Player.SaveApplier, RPG.Player");
+            if (t == null) { Debug.LogWarning("[SceneLoader] 反射找不到 SaveApplier，跳过 " + method + "。"); return; }
+            var inst = t.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            if (inst == null) { Debug.LogWarning("[SceneLoader] SaveApplier.Instance 为 null，跳过 " + method + "。"); return; }
+            t.GetMethod(method, BindingFlags.Public | BindingFlags.Instance)?.Invoke(inst, null);
         }
     }
 }
