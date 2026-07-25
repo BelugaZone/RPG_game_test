@@ -141,7 +141,8 @@ namespace RPG.UI
             {
                 if (PlayerHealth.Instance == null) return;
                 var gs = RPG.Core.GameState.Instance;
-                if (gs != null && (gs.PlayerHP <= 0 || gs.PlayerHP >= gs.PlayerMaxHP)) return; // 死亡/满血不消耗（§6.5）
+                if (gs == null) return;
+                if (gs.PlayerHP <= 0 || gs.PlayerHP >= gs.PlayerMaxHP) return; // 死亡/满血不消耗（§6.5）
                 PlayerHealth.Instance.Heal(con.HealAmount);
                 Model.Remove(s.Item);
             }
