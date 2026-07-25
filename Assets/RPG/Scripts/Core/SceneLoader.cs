@@ -40,6 +40,16 @@ namespace RPG.Core
 
         IEnumerator LoadRoutine(string scene, string spawnPoint)
         {
+            // 排空残留面板+UI上下文（Core 不能引用 RPG.UI，走反射桥接）
+            var uiMgrType = System.Type.GetType("RPG.UI.UIManager, RPG.UI");
+            if (uiMgrType != null)
+            {
+                var instProp = uiMgrType.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static);
+                var ui = instProp?.GetValue(null);
+                if (ui != null)
+                    uiMgrType.GetMethod("CloseAllPanels", BindingFlags.Public | BindingFlags.Instance)?.Invoke(ui, null);
+            }
+
             if (InputRouter.Instance != null)
                 InputRouter.Instance.PushContext(InputContext.Loading);
 

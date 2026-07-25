@@ -12,7 +12,11 @@ namespace RPG.UI
         public UIPanel Current => _stack.Count > 0 ? _stack.Peek() : null;
         public bool HasOpenPanel => _stack.Count > 0;
 
-        void Awake() { Instance = this; }
+        void Awake()
+        {
+            if (Instance != null) { Destroy(this); return; }   // 防重复：仅保留首个（持久实例）
+            Instance = this;
+        }
 
         public void OpenPanel(UIPanel p)
         {
