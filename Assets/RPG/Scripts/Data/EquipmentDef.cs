@@ -10,5 +10,6 @@ namespace RPG.Data
     {
         public string Slot;      // "Weapon" | "Shield"
         public string MeshName;  // 角色内置网格子物体名，如 BRB_weapon_axe_A
+        public bool IsTwoHanded; // 是否为双手武器（互斥盾牌）
     }
 }

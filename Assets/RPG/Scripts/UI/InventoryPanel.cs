@@ -174,6 +174,31 @@ namespace RPG.UI
                 var eq = src.Item as EquipmentDef;
                 if (eq == null || eq.Slot != dst.EquipKey) return;           // 类型不符 → 拒绝
                 model.Remove(eq);
+
+                // --- Two-Handed Exclusivity ---
+                if (eq.Slot == "Weapon" && eq.IsTwoHanded)
+                {
+                    if (em.Current.TryGetValue("Shield", out var shieldId))
+                    {
+                        var shieldDef = em.FindDef(shieldId);
+                        if (shieldDef != null) model.Add(shieldDef);
+                        em.Unequip("Shield");
+                    }
+                }
+                else if (eq.Slot == "Shield")
+                {
+                    if (em.Current.TryGetValue("Weapon", out var weaponId))
+                    {
+                        var weaponDef = em.FindDef(weaponId) as EquipmentDef;
+                        if (weaponDef != null && weaponDef.IsTwoHanded)
+                        {
+                            model.Add(weaponDef);
+                            em.Unequip("Weapon");
+                        }
+                    }
+                }
+                // ------------------------------
+
                 if (em.Current.TryGetValue(dst.EquipKey, out var oldId))
                 {
                     var oldDef = em.FindDef(oldId);
