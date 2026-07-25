@@ -252,6 +252,9 @@ namespace RPG.UI
             var pc = PlayerController.Instance;          // 改：用 Instance 而非局部变量缓存后立即用
             if (pc == null) return;                      // 持久层创建时无玩家，早退
             if (_playerModel != null) return;            // 已绑
+            // I-1: release any previous preview resources before re-creating (cross-scene rebind)
+            if (_previewCam != null) { Destroy(_previewCam.gameObject); _previewCam = null; }
+            if (_previewRT != null) { _previewRT.Release(); Destroy(_previewRT); _previewRT = null; }
             _playerModel = pc.transform;
 
             int layer = -1;
