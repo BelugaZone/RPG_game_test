@@ -32,5 +32,14 @@ namespace RPG.Player
             EventBus.Publish(new HealthChanged { Target = this, HP = gs.PlayerHP, MaxHP = gs.PlayerMaxHP });
             if (_cam != null) _cam.Shake(0.1f, 0.05f);
         }
+
+        public void Heal(int amount)
+        {
+            var gs = GameState.Instance;
+            if (gs == null || amount <= 0) return;
+            if (gs.PlayerHP <= 0 || gs.PlayerHP >= gs.PlayerMaxHP) return; // 死亡或满血不消耗
+            gs.PlayerHP = Mathf.Min(gs.PlayerMaxHP, gs.PlayerHP + amount);
+            EventBus.Publish(new HealthChanged { Target = this, HP = gs.PlayerHP, MaxHP = gs.PlayerMaxHP });
+        }
     }
 }
