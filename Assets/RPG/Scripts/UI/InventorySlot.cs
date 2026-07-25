@@ -13,7 +13,8 @@ namespace RPG.UI
     /// </summary>
     public class InventorySlot : MonoBehaviour,
         IPointerEnterHandler, IPointerExitHandler,
-        IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler
+        IBeginDragHandler, IDragHandler, IEndDragHandler, IDropHandler,
+        IPointerClickHandler
     {
         public Image Background;
         public Image Icon;
@@ -43,5 +44,11 @@ namespace RPG.UI
         public void OnEndDrag(PointerEventData e) => _panel?.EndDrag();
 
         public void OnDrop(PointerEventData e) => _panel?.DropOnto(this);
+
+        public void OnPointerClick(PointerEventData e)
+        {
+            if (e.button != PointerEventData.InputButton.Right) return;
+            _panel?.UseItem(this);
+        }
     }
 }

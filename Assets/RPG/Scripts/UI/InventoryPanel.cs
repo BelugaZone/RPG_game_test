@@ -134,6 +134,19 @@ namespace RPG.UI
 
         // ---- 拖拽逻辑（槽位只报事件，移动在此集中处理）----
 
+        public void UseItem(InventorySlot s)
+        {
+            if (s == null || s.Item == null || Model == null) return;
+            if (s.Item is RPG.Data.ConsumableDef con)
+            {
+                if (PlayerHealth.Instance == null) return;
+                var gs = RPG.Core.GameState.Instance;
+                if (gs != null && (gs.PlayerHP <= 0 || gs.PlayerHP >= gs.PlayerMaxHP)) return; // 死亡/满血不消耗（§6.5）
+                PlayerHealth.Instance.Heal(con.HealAmount);
+                Model.Remove(s.Item);
+            }
+        }
+
         public void BeginDrag(InventorySlot s)
         {
             if (s == null || s.Item == null) return;
