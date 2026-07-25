@@ -1,141 +1,49 @@
-## Task 4: 场景搭建 + 可交互物件三件套
+## Task 4: EnemyHitboxTrigger（敌人打击盒命中玩家）
 
 **Files:**
-- Create: `Assets/RPG/Scripts/Interaction/IInteractable.cs`
-- Create: `Assets/RPG/Scripts/Interaction/Chest.cs`
-- Create: `Assets/RPG/Scripts/Interaction/Door.cs`
-- Create: `Assets/RPG/Scripts/Interaction/Teleporter.cs`
-- Create: `Assets/RPG/Scripts/Interaction/InteractableHighlighter.cs`
+- Create: `Assets/RPG/Scripts/Gameplay/EnemyHitboxTrigger.cs`
 
 **Interfaces:**
-- Produces:
-  - `IInteractable { void Interact(); string GetHint(); }`
-  - 事件 `RPG.Interaction.InteractHintChanged { public string Hint; }`（HUD 订阅）
-  - `Teleporter.TargetScene`（string）、`Teleporter.TargetSpawnPoint`（string）
+- Consumes: `RPG.Player.PlayerHealth.Instance.TakeDamage(int)`（Task 2）
+- Produces: `class RPG.Gameplay.EnemyHitboxTrigger : MonoBehaviour`，`public int Damage = 10`
 
-- [ ] **Step 1: 写 IInteractable + InteractHintChanged**
+- [ ] **Step 1: 创建 EnemyHitboxTrigger.cs**
 
-```csharp
-namespace RPG.Interaction
-{
-    public interface IInteractable
-    {
-        void Interact();
-        string GetHint();
-    }
-    public struct InteractHintChanged { public string Hint; }
-}
-```
-
-- [ ] **Step 2: 写 Chest / Door / Teleporter**
+用 `create_script`（path=`Assets/RPG/Scripts/Gameplay/EnemyHitboxTrigger.cs`）：
 
 ```csharp
-// Chest.cs
 using UnityEngine;
-using RPG.Core;
-namespace RPG.Interaction
+using RPG.Player;
+
+namespace RPG.Gameplay
 {
-    public class Chest : MonoBehaviour, IInteractable
+    public class EnemyHitboxTrigger : MonoBehaviour
     {
-        public AudioClip OpenSound;
-        public string ItemId = "potion";
-        bool _opened;
-        Animator _anim;
-        void Awake() { _anim = GetComponent<Animator>(); }
-        public string GetHint() => _opened ? "" : "按 F 开启宝箱";
-        public void Interact()
-        {
-            if (_opened) return;
-            _opened = true;
-            if (_anim != null) _anim.SetTrigger("Open");
-            if (OpenSound != null) AudioSource.PlayClipAtPoint(OpenSound, transform.position);
-            EventBus.Publish(new RPG.UI.ItemPickedUp { ItemId = ItemId });
-        }
-    }
-}
-```
+        public int Damage = 10;
 
-```csharp
-// Door.cs
-using UnityEngine;
-namespace RPG.Interaction
-{
-    public class Door : MonoBehaviour, IInteractable
-    {
-        public AudioClip OpenSound;
-        bool _open;
-        public string GetHint() => _open ? "" : "按 F 开门";
-        public void Interact()
-        {
-            if (_open) return;
-            _open = true;
-            transform.Rotate(0, 90, 0);
-            if (OpenSound != null) AudioSource.PlayClipAtPoint(OpenSound, transform.position);
-        }
-    }
-}
-```
-
-```csharp
-// Teleporter.cs
-using UnityEngine;
-using RPG.Core;
-namespace RPG.Interaction
-{
-    public class Teleporter : MonoBehaviour, IInteractable
-    {
-        public string TargetScene = "Forest";
-        public string TargetSpawnPoint = "SpawnPoint";
-        public string GetHint() => "按 F 前往 " + TargetScene;
-        public void Interact() => SceneLoader.Instance.LoadScene(TargetScene, TargetSpawnPoint);
-    }
-}
-```
-
-- [ ] **Step 3: 交互检测（玩家触发区）**
-
-unity-mcp：Player 加 SphereCollider(isTrigger, radius 2) 放 Interactable 检测；挂 `InteractionDetector`：
-
-```csharp
-// InteractionDetector.cs（放 Scripts/Interaction）
-using UnityEngine;
-using RPG.Core;
-namespace RPG.Interaction
-{
-    public class InteractionDetector : MonoBehaviour
-    {
-        IInteractable _current;
         void OnTriggerEnter(Collider other)
         {
-            if (!other.CompareTag("Interactable")) return;
-            _current = other.GetComponent<IInteractable>();
-            EventBus.Publish(new InteractHintChanged { Hint = _current?.GetHint() ?? "" });
-        }
-        void OnTriggerExit(Collider other)
-        {
-            if (!other.CompareTag("Interactable")) return;
-            _current = null;
-            EventBus.Publish(new InteractHintChanged { Hint = "" });
-        }
-        void Update()
-        {
-            if (_current != null && InputRouter.Instance.InteractPressed)
-            {
-                _current.Interact();
-                EventBus.Publish(new InteractHintChanged { Hint = _current.GetHint() ?? "" });
-            }
+            if (!other.CompareTag("Player")) return;
+            if (PlayerHealth.Instance != null)
+                PlayerHealth.Instance.TakeDamage(Damage);
         }
     }
 }
 ```
 
-- [ ] **Step 4: 场景摆交互物**
+- [ ] **Step 2: 编译并确认零红色**
 
-unity-mcp：场景放宝箱（Cube+Animator 占位或现成模型，Layer=Interactable, Tag=Interactable, 挂 Chest+盒碰撞）、门（Cube, 挂 Door）、传送点（发光 Cylinder, 挂 Teleporter）。音频拖 `Drs_Chest_Open_01` / `Drs_MetalDoor_Open_01`。
+Run: `refresh_unity(scope=scripts, compile=request, wait_for_ready=true)` + `read_console(types=["error"])`
+Expected: 无 error
 
-- [ ] **Step 5: 验证**
+- [ ] **Step 3: 提交**
 
-Play 走近宝箱 HUD 出提示，按 F 播动画+音效+发事件。
+```bash
+git add Assets/RPG/Scripts/Gameplay/EnemyHitboxTrigger.cs Assets/RPG/Scripts/Gameplay/EnemyHitboxTrigger.cs.meta
+git commit -m "feat(combat): add EnemyHitboxTrigger to damage player on hit
+
+Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
+```
 
 ---
 

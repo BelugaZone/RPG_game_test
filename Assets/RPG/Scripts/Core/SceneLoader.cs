@@ -5,20 +5,13 @@ using UnityEngine.SceneManagement;
 
 namespace RPG.Core
 {
-    /// <summary>
-    /// 异步场景加载 + Loading 进度条 + 出生点传送 + 存档集成。
-    /// 挂在常驻 Systems 物体上（由 Bootstrap 创建）。
-    /// RPG.Core 不引用 RPG.UI / RPG.Player（避免程序集成环），
-    /// 进度条与玩家传送通过反射桥接。
-    /// </summary>
+    /// <summary>异步场景加载 + Loading 进度条 + 出生点传送 + 槽位存档应用。</summary>
     public class SceneLoader : MonoBehaviour
     {
         public static SceneLoader Instance { get; private set; }
 
-        /// <summary>
-        /// 主菜单"继续游戏"流程置 true：场景加载完成后应用 SaveSystem 中的存档并复位。
-        /// </summary>
-        public static bool PendingLoadSave;
+        /// <summary>-1=走 SpawnPoint；>=0=加载该槽位存档。</summary>
+        public static int PendingLoadSlot = -1;
 
         void Awake()
         {
@@ -28,14 +21,42 @@ namespace RPG.Core
 
         public void LoadScene(string scene, string spawnPoint = "SpawnPoint")
         {
-            SaveApplierBridge("Save", SceneManager.GetActiveScene().name);
             StartCoroutine(LoadRoutine(scene, spawnPoint));
+        }
+
+        /// <summary>加载指定槽位存档：读槽位 scene，加载后应用。</summary>
+        public void LoadFromSlot(int slot)
+        {
+            if (SaveSystem.Instance == null) return;
+            var d = SaveSystem.Instance.LoadSlot(slot);
+            if (d == null || string.IsNullOrEmpty(d.scene))
+            {
+                Debug.LogWarning("[SceneLoader] 槽" + slot + "无有效存档或场景名。");
+                return;
+            }
+            PendingLoadSlot = slot;
+            StartCoroutine(LoadRoutine(d.scene, "SpawnPoint"));
         }
 
         IEnumerator LoadRoutine(string scene, string spawnPoint)
         {
+            // 排空残留面板+UI上下文（Core 不能引用 RPG.UI，走反射桥接）
+            var uiMgrType = System.Type.GetType("RPG.UI.UIManager, RPG.UI");
+            if (uiMgrType != null)
+            {
+                var instProp = uiMgrType.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static);
+                var ui = instProp?.GetValue(null);
+                if (ui != null)
+                    uiMgrType.GetMethod("CloseAllPanels", BindingFlags.Public | BindingFlags.Instance)?.Invoke(ui, null);
+            }
+
             if (InputRouter.Instance != null)
                 InputRouter.Instance.PushContext(InputContext.Loading);
+
+            // 跨场景（非槽位）转移：场景卸载前抓取当前玩家装备/HP/位置到内存，
+            // 加载后 ApplyPending 应用到新玩家。槽位读档走 Apply(slot data)，不使用此路径。
+            if (PendingLoadSlot < 0)
+                SaveApplierBridgeNoArg("CaptureCurrent");
 
             object panel = FindLoadingPanel();
             PanelCall(panel, "Show", null);
@@ -52,19 +73,24 @@ namespace RPG.Core
             PanelSetProgress(panel, 1f);
             op.allowSceneActivation = true;
             yield return null;
-            yield return null; // 等新场景 Awake/Start
+            yield return null;
 
-            if (PendingLoadSave)
+            if (PendingLoadSlot >= 0)
             {
-                PendingLoadSave = false;
-                if (SaveSystem.Instance != null && SaveSystem.Instance.HasSave())
+                int slot = PendingLoadSlot;
+                PendingLoadSlot = -1;
+                if (SaveSystem.Instance != null)
                 {
-                    var d = SaveSystem.Instance.Load();
+                    var d = SaveSystem.Instance.LoadSlot(slot);
                     SaveApplierBridge("Apply", d);
                 }
             }
             else
             {
+                // 跨场景转移：把离开场景时抓取的装备/HP 应用到新玩家。
+                // ApplyPending 内部会等一帧让 PlayerController.Awake 跑完再应用。
+                SaveApplierBridgeNoArg("ApplyPending");
+                // 若没有抓取到状态（如首次进入），退回出生点。
                 var spawn = GameObject.Find(spawnPoint);
                 if (spawn != null)
                     PlayerTeleport(spawn.transform.position, spawn.transform.eulerAngles.y);
@@ -86,14 +112,14 @@ namespace RPG.Core
 
         static void PanelCall(object panel, string method, object arg)
         {
-            if (panel == null) return;
+            if (panel == null || (panel is UnityEngine.Object uo && uo == null)) return;
             var m = panel.GetType().GetMethod(method, BindingFlags.Public | BindingFlags.Instance);
             m?.Invoke(panel, arg == null ? null : new[] { arg });
         }
 
         static void PanelSetProgress(object panel, float v)
         {
-            if (panel == null) return;
+            if (panel == null || (panel is UnityEngine.Object uo && uo == null)) return;
             var m = panel.GetType().GetMethod("SetProgress", BindingFlags.Public | BindingFlags.Instance);
             m?.Invoke(panel, new object[] { v });
         }
@@ -111,19 +137,20 @@ namespace RPG.Core
         static void SaveApplierBridge(string method, object arg)
         {
             var t = System.Type.GetType("RPG.Player.SaveApplier, RPG.Player");
-            if (t == null)
-            {
-                Debug.LogWarning("[SceneLoader] 反射找不到 RPG.Player.SaveApplier，跳过 " + method + "。");
-                return;
-            }
+            if (t == null) { Debug.LogWarning("[SceneLoader] 反射找不到 SaveApplier，跳过 " + method + "。"); return; }
             var inst = t.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
-            if (inst == null)
-            {
-                Debug.LogWarning("[SceneLoader] SaveApplier.Instance 为 null，跳过 " + method + "。");
-                return;
-            }
-            t.GetMethod(method, BindingFlags.Public | BindingFlags.Instance)
-                ?.Invoke(inst, new[] { arg });
+            if (inst == null) { Debug.LogWarning("[SceneLoader] SaveApplier.Instance 为 null，跳过 " + method + "。"); return; }
+            t.GetMethod(method, BindingFlags.Public | BindingFlags.Instance)?.Invoke(inst, new[] { arg });
+        }
+
+        /// <summary>无参反射桥接：调用 SaveApplier 的 CaptureCurrent / ApplyPending。</summary>
+        static void SaveApplierBridgeNoArg(string method)
+        {
+            var t = System.Type.GetType("RPG.Player.SaveApplier, RPG.Player");
+            if (t == null) { Debug.LogWarning("[SceneLoader] 反射找不到 SaveApplier，跳过 " + method + "。"); return; }
+            var inst = t.GetProperty("Instance", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+            if (inst == null) { Debug.LogWarning("[SceneLoader] SaveApplier.Instance 为 null，跳过 " + method + "。"); return; }
+            t.GetMethod(method, BindingFlags.Public | BindingFlags.Instance)?.Invoke(inst, null);
         }
     }
 }

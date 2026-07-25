@@ -4,6 +4,7 @@ namespace RPG.Player
     public class WeaponHitbox : MonoBehaviour
     {
         public BoxCollider HitBox;
+        public int Damage = 25;
         MeleeAttack _owner;
         void Awake()
         {
@@ -17,6 +18,13 @@ namespace RPG.Player
         void OnTriggerEnter(Collider other)
         {
             if (_owner == null) return;
+            if (other.CompareTag("Enemy"))
+            {
+                var hp = other.GetComponentInParent<RPG.Gameplay.Health>();
+                if (hp != null) hp.TakeDamage(Damage);
+                _owner.OnHitLanded(other.ClosestPoint(transform.position));
+                return;
+            }
             if (other.CompareTag("Interactable") || other.CompareTag("NPC"))
                 _owner.OnHitLanded(other.ClosestPoint(transform.position));
         }

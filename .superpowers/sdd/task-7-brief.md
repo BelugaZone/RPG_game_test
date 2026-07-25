@@ -1,110 +1,39 @@
-## Task 7: 换装面板 + EquipmentManager 配件挂点
+## Task 7: EnemyAnimator.controller（combat_idle + Attack + Damage）
 
 **Files:**
-- Create: `Assets/RPG/Scripts/Data/EquipmentDef.cs`
-- Create: `Assets/RPG/Scripts/Player/EquipmentManager.cs`
-- Create: `Assets/RPG/Scripts/UI/EquipmentPanel.cs`
+- Create: `Assets/RPG/Animations/EnemyAnimator.controller`
 
-**Interfaces:**
-- Produces:
-  - `EquipmentManager.Equip(EquipmentDef)`、`EquipmentManager.Current`（`Dictionary<string,string>` slot→itemId，存档用）
-  - `EquipmentDef { string ItemId; string Slot; GameObject ModelPrefab; string BoneName; }`
+**说明：** 复用 infantry 片段（FBX 子资产）。片段路径：
+- combat_idle: `Assets/Assets/Art/Character/animation/Infantry/BRB_infantry_05_combat_idle.FBX`（clip 名 `BRB_infantry_05_combat_idle`）
+- attack_A: `Assets/Assets/Art/Character/animation/Infantry/BRB_infantry_07_attack_A.FBX`（clip 名 `BRB_infantry_07_attack_A`，**已含 EnableHitbox@0.4/DisableHitbox@0.6 动画事件**）
+- take_damage: `Assets/Assets/Art/Character/animation/Infantry/BRB_infantry_09_take_damage.FBX`（clip 名 `BRB_infantry_09_take_damage`）
 
-- [ ] **Step 1: EquipmentDef（SO）**
+- [ ] **Step 1: 创建 controller 与默认 Locomotion 状态**
 
-```csharp
-using UnityEngine;
-namespace RPG.Data
-{
-    [CreateAssetMenu(menuName = "RPG/Equipment")]
-    public class EquipmentDef : ScriptableObject
-    {
-        public string ItemId;
-        public string Slot;      // "Weapon" | "Shield"
-        public GameObject ModelPrefab;
-        public string BoneName;  // 挂点骨骼名
-    }
-}
+Run: `mcp__UnityMCP__manage_animation(action="controller_create", controller_path="Assets/RPG/Animations/EnemyAnimator.controller")`
+然后用 `controller_*` action 设置默认状态 `Locomotion`，motion = combat_idle clip（循环开启）。
+
+- [ ] **Step 2: 添加 Attack 状态与 trigger 参数**
+
+添加 Trigger 参数 `Attack`；添加状态 `Attack`，motion = attack_A clip（不循环）。过渡：`Locomotion → Attack`（条件 `Attack` trigger，hasExitTime=false，duration 0.15s）；`Attack → Locomotion`（hasExitTime=true，exitTime 0.9，duration 0.15s）。
+
+- [ ] **Step 3: 添加 Damage 状态与 trigger 参数**
+
+添加 Trigger 参数 `Damage`；添加状态 `Damage`，motion = take_damage clip（不循环）。过渡：`Locomotion → Damage`（条件 `Damage` trigger，hasExitTime=false，duration 0.1s）；`Damage → Locomotion`（hasExitTime=true，exitTime 0.9，duration 0.15s）。亦加 `Attack → Damage`（trigger，hasExitTime=false）以防攻击中被击打断。
+
+- [ ] **Step 4: 确认无报错**
+
+Run: `refresh_unity(scope=assets, wait_for_ready=true)` + `read_console(types=["error"])`
+Expected: 无 error
+
+- [ ] **Step 5: 提交**
+
+```bash
+git add Assets/RPG/Animations/EnemyAnimator.controller Assets/RPG/Animations/EnemyAnimator.controller.meta
+git commit -m "feat(combat): add EnemyAnimator controller (idle/attack/damage)
+
+Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 ```
-
-- [ ] **Step 2: EquipmentManager（骨骼挂点实例化）**
-
-```csharp
-using System.Collections.Generic;
-using UnityEngine;
-namespace RPG.Player
-{
-    public class EquipmentManager : MonoBehaviour
-    {
-        public Dictionary<string, string> Current = new Dictionary<string, string>();
-        readonly Dictionary<string, GameObject> _instances = new Dictionary<string, GameObject>();
-        public RPG.Data.EquipmentDef[] AllDefs;
-
-        public void Equip(RPG.Data.EquipmentDef def)
-        {
-            if (_instances.TryGetValue(def.Slot, out var old)) Destroy(old);
-            var bone = FindBone(transform, def.BoneName);
-            if (bone == null) { Debug.LogWarning("Bone not found: " + def.BoneName); return; }
-            var inst = Instantiate(def.ModelPrefab, bone);
-            inst.transform.localPosition = Vector3.zero;
-            inst.transform.localRotation = Quaternion.identity;
-            _instances[def.Slot] = inst;
-            Current[def.Slot] = def.ItemId;
-        }
-
-        Transform FindBone(Transform root, string name)
-        {
-            if (root.name == name) return root;
-            foreach (Transform c in root) { var r = FindBone(c, name); if (r != null) return r; }
-            return null;
-        }
-    }
-}
-```
-
-- [ ] **Step 3: EquipmentPanel（半透明实时预览）**
-
-```csharp
-using UnityEngine;
-using UnityEngine.UI;
-using RPG.Core;
-namespace RPG.UI
-{
-    public class EquipmentPanel : UIPanel
-    {
-        public RPG.Player.EquipmentManager Manager;
-        public Transform GridRoot;
-        public GameObject SlotButtonPrefab;
-        void Start() => BuildGrid();
-        void Update()
-        {
-            if (InputRouter.Instance.EquipmentPressed)
-            {
-                if (IsOpen) UIManager.Instance.ClosePanel();
-                else if (!UIManager.Instance.HasOpenPanel) UIManager.Instance.OpenPanel(this);
-            }
-        }
-        void BuildGrid()
-        {
-            foreach (var def in Manager.AllDefs)
-            {
-                var go = Instantiate(SlotButtonPrefab, GridRoot);
-                go.GetComponentInChildren<TMPro.TMP_Text>().text = def.ItemId;
-                var d = def;
-                go.GetComponent<Button>().onClick.AddListener(() => Manager.Equip(d));
-            }
-        }
-    }
-}
-```
-
-- [ ] **Step 4: 探骨骼名 + 建 EquipmentDef 资产**
-
-unity-mcp `find_gameobjects`/`read_resource` 查 Player 骨骼层级，确认手/臂骨骼名（如 `hand.R`/`Hand_R`/`RightHand`）。建 4 个 EquipmentDef：axe_A（Weapon）、sword_A（Weapon）、shield_A（Shield）、shield_B（Shield），BoneName 填实际骨骼。
-
-- [ ] **Step 5: 验证**
-
-Play：按 C 换装面板淡入且半透明能看到角色，点 axe_A 角色手上即时出现斧头，再点 sword_A 替换为剑。
 
 ---
 

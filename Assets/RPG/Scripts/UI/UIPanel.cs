@@ -23,6 +23,7 @@ namespace RPG.UI
         }
         IEnumerator Fade(float target, bool open)
         {
+            if (Cg == null) Cg = GetComponent<CanvasGroup>(); // edit-mode safety: Awake doesn't run in EditMode tests
             IsOpen = open;
             if (open) { Cg.interactable = true; Cg.blocksRaycasts = true; }
             float start = Cg.alpha, t = 0;

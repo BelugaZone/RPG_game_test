@@ -1,31 +1,47 @@
-# Task 5 报告：UIPanel 基类 + UIManager + HUD
+# Task 5 Report — Enemy AI + Anim-Event Hitbox + Hit Reaction
 
-## 状态
-完成（含一项受限验证，见 Concerns）。
+## Status: DONE
 
-## 产出文件
-- `Assets/RPG/Scripts/UI/UIPanel.cs` — 抽象基类，RequireComponent(CanvasGroup)，Show()/Hide() 启动 0.2s unscaled 淡入淡出协程，无裸 SetActive。
-- `Assets/RPG/Scripts/UI/UIManager.cs` — 单例，OpenPanel/ClosePanel 调度，开面板时 PushContext(UI)、关时 PopContext；Panels 数组暂留空（HUDPanel 按需求为常显 MonoBehaviour，不进数组）。
-- `Assets/RPG/Scripts/UI/HUDPanel.cs` — 订阅 InteractHintChanged 更新 HintText；Start 设置名字"旅行者"并按 GameState HP 更新血条 fillAmount。
-- `ItemPickedUp.cs` 已存在，跳过未重复定义。
+## Files
+- Created: `Assets/RPG/Scripts/Gameplay/Enemy.cs` (+ `.meta`)
 
-## 场景结构（Main.unity）
-- Canvas (Overlay, CanvasScaler ScaleWithScreenSize 1920×1080, GraphicRaycaster)
-  - HUD (RectTransform 全屏拉伸, HUDPanel)
-    - HealthBarBG (Image 左上 240×26 深灰半透明)
-      - HealthFill (Image type=Filled/Horizontal, 绿色, fillAmount=1)
-    - PlayerName (TMP, 左上血条下方, "旅行者", 28)
-    - MinimapPlaceholder (RawImage 右上 200×150 灰色)
-    - HintText (TMP, 底部居中 800×50, 居中对齐)
-  - UIManager (挂 RPG.UI.UIManager)
-- EventSystem (EventSystem + StandaloneInputModule)
+## Commit
+- `d0e735a` — feat(combat): add Enemy AI (idle+range attack) reusing attack_A anim events
+- Branch: `feat/combat-enemy-demo`
 
-## 验证结果
-1. refresh_unity 编译后 read_console：0 Error。
-2. Play 6 秒：0 Error；HUDPanel.Start 无异常（引用全部已接线，GameState/InputRouter 经 Bootstrap 存在），血条满值 fillAmount=1，名字文本"旅行者"。
-3. InteractHintChanged → HintText 链路：HUDPanel 订阅代码路径与 InteractionDetector 的 Publish 均编译通过；Play 中无 NRE（首次 Play 曾出现 InteractionDetector.cs:22 的 InputRouter.Instance 空引用刷屏，clear console 后重进 Play 未再复现，判断为 Bootstrap BeforeSceneLoad 初始化竞态的偶发，未持久复现）。
+## Verification
+- `refresh_unity(scope=scripts, compile=request, wait_for_ready=true)` → success (recovered from disconnect, editor ready).
+- `read_console(types=["error"], count=50)` → 0 error entries.
 
-## Concerns
-- 本环境无 execute_code / execute_menu_item 工具，且 manage_gameobject/manage_components 在 Play 模式下禁止修改，故未能自动完成"瞬移 Player 至 Chest 旁验证出现'按 F 开启宝箱'"的 Task 4 回归项——需人工 Play 走近宝箱确认。
-- 首次 Play 出现的 InputRouter.Instance NRE 疑似初始化竞态，建议后续任务观察是否复发；若复发可在 InteractionDetector.Update 加 null 保护（非本任务范围，未改动）。
-- UIManager.Panels 数组目前为空，待后续 Task（换装/背包面板）填充。
+## Self-Review
+
+### AI Logic
+- `Update()` lazily caches `_player` via `GameObject.FindWithTag("Player")` (engine API, no assembly ref).
+- Returns early if no player found (safe in scenes without a tagged player).
+- Cooldown `_cd` decremented each frame; within `DetectRange` the enemy slerp-turns toward the player (`TurnSpeed`); within `AttackRange` and off-cooldown it fires the `Attack` trigger and resets `_cd = AttackCooldown`.
+- `HorizontalDistance` flattens Y so pitch/slope doesn't inflate range.
+
+### Animator Triggers
+- `Animator.StringToHash("Attack")` → `AttackTrigger`
+- `Animator.StringToHash("Damage")` → `DamageTrigger`
+- Names match the brief's required controller params (`Attack`, `Damage`) — the same trigger names Task 7 will wire into the Enemy animator controller.
+
+### Hit Reaction
+- Subscribes to `RPG.Core.EventBus<HealthChanged>` on OnEnable, unsubscribes on OnDisable.
+- Filters `e.Target != _health` so it only reacts to its own `Health` component. (`HealthChanged.Target` is `Component`; `Health : MonoBehaviour` is a `Component`, so reference equality is correct.)
+- Fires `Damage` trigger on hit.
+
+### Anim-Event Hitbox
+- `EnableHitbox()` / `DisableHitbox()` are public methods matching the names baked into the `attack_A` FBX clip's animation events (EnableHitbox@0.4 / DisableHitbox@0.6).
+- `EnemyHitbox` (BoxCollider) is disabled in Awake to prevent per-frame hit detection outside the attack active window.
+
+## Deviation Note (pre-authorized)
+
+The brief's code used `RPG.Player.PlayerController.Instance.transform` to locate the player. That would force `RPG.Gameplay.asmdef` to add a reference to `RPG.Player`, creating a **circular assembly reference**: `RPG.Player` already references `RPG.Gameplay` (for `HealthChanged`, per Task 4).
+
+Per the pre-authorized deviation, replaced the player lookup with `GameObject.FindWithTag("Player")` (engine API, no assembly reference), cached on first use in `_player`. `RPG.Gameplay.asmdef` remains referencing only `RPG.Core` — verified unchanged.
+
+This is the same cycle-break pattern Task 4 applied with `RPG.Core.PlayerDamageBus` — routing cross-assembly player access through engine APIs or the shared core assembly rather than a direct reference.
+
+## Asmdef Confirmation
+`RPG.Gameplay.asmdef` references list unchanged: `["RPG.Core"]` only. No `RPG.Player` reference introduced.

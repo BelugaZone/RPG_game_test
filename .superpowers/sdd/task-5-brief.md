@@ -1,128 +1,112 @@
-## Task 5: UIPanel 基类 + UIManager + HUD
+## Task 5: Enemy（定点 AI + 动画事件打击盒 + 受击反应）
 
 **Files:**
-- Create: `Assets/RPG/Scripts/UI/UIPanel.cs`
-- Create: `Assets/RPG/Scripts/UI/UIManager.cs`
-- Create: `Assets/RPG/Scripts/UI/HUDPanel.cs`
-- Create: `Assets/RPG/Scripts/UI/ItemPickedUp.cs`（事件体）
+- Create: `Assets/RPG/Scripts/Gameplay/Enemy.cs`
 
 **Interfaces:**
-- Consumes: `EventBus`, `InputRouter`, `InteractHintChanged`（Task 4）
-- Produces:
-  - `UIPanel.Show()/Hide()`（协程淡入淡出）
-  - `UIManager.Instance.OpenPanel(UIPanel)/ClosePanel()`
-  - 事件 `RPG.UI.ItemPickedUp { public string ItemId; }`
+- Consumes: `RPG.Gameplay.HealthChanged`/`RPG.Gameplay.Health`（Task 1）、`RPG.Player.PlayerController.Instance.transform`（既有）、`RPG.Core.EventBus`（既有）、`UnityEngine.Animator`
+- Produces: `class RPG.Gameplay.Enemy : MonoBehaviour`，公开字段 `DetectRange/AttackRange/AttackCooldown/EnemyHitbox/TurnSpeed`，公开方法 `EnableHitbox()`/`DisableHitbox()`（供 attack_A 片段已烘焙的动画事件调用）
 
-- [ ] **Step 1: UIPanel 基类（0.2s 协程淡入淡出）**
+- [ ] **Step 1: 创建 Enemy.cs**
+
+用 `create_script`（path=`Assets/RPG/Scripts/Gameplay/Enemy.cs`）：
 
 ```csharp
 using UnityEngine;
-using System.Collections;
-namespace RPG.UI
+using RPG.Core;
+using RPG.Player;
+
+namespace RPG.Gameplay
 {
-    [RequireComponent(typeof(CanvasGroup))]
-    public abstract class UIPanel : MonoBehaviour
+    public class Enemy : MonoBehaviour
     {
-        protected CanvasGroup Cg;
-        public bool IsOpen { get; private set; }
-        protected virtual void Awake() { Cg = GetComponent<CanvasGroup>(); Cg.alpha = 0; Cg.interactable = false; Cg.blocksRaycasts = false; }
-        public void Show() { StopAllCoroutines(); StartCoroutine(Fade(1f, true)); }
-        public void Hide() { StopAllCoroutines(); StartCoroutine(Fade(0f, false)); }
-        IEnumerator Fade(float target, bool open)
+        public float DetectRange = 8f;
+        public float AttackRange = 1.8f;
+        public float AttackCooldown = 1.5f;
+        public float TurnSpeed = 8f;
+        public BoxCollider EnemyHitbox;
+
+        Animator _anim;
+        Health _health;
+        Transform _player;
+        float _cd;
+
+        static readonly int DamageTrigger = Animator.StringToHash("Damage");
+        static readonly int AttackTrigger = Animator.StringToHash("Attack");
+
+        void Awake()
         {
-            IsOpen = open;
-            if (open) { Cg.interactable = true; Cg.blocksRaycasts = true; }
-            float start = Cg.alpha, t = 0;
-            while (t < 0.2f)
+            _anim = GetComponent<Animator>();
+            _health = GetComponent<Health>();
+            if (EnemyHitbox != null) EnemyHitbox.enabled = false;
+        }
+
+        void OnEnable()  { EventBus.Subscribe<HealthChanged>(OnHealthChanged); }
+        void OnDisable() { EventBus.Unsubscribe<HealthChanged>(OnHealthChanged); }
+
+        void OnHealthChanged(HealthChanged e)
+        {
+            if (e.Target != _health) return;
+            if (_anim != null) _anim.SetTrigger(DamageTrigger);
+        }
+
+        void Update()
+        {
+            if (PlayerController.Instance == null) return;
+            if (_player == null) _player = PlayerController.Instance.transform;
+
+            _cd -= Time.deltaTime;
+            float d = HorizontalDistance(_player.position);
+
+            if (d <= DetectRange)
             {
-                t += Time.unscaledDeltaTime;
-                Cg.alpha = Mathf.Lerp(start, target, t / 0.2f);
-                yield return null;
+                FacePlayer();
+                if (d <= AttackRange && _cd <= 0f)
+                {
+                    if (_anim != null) _anim.SetTrigger(AttackTrigger);
+                    _cd = AttackCooldown;
+                }
             }
-            Cg.alpha = target;
-            if (!open) { Cg.interactable = false; Cg.blocksRaycasts = false; }
         }
+
+        float HorizontalDistance(Vector3 p)
+        {
+            Vector3 a = transform.position; a.y = 0f;
+            Vector3 b = p; b.y = 0f;
+            return Vector3.Distance(a, b);
+        }
+
+        void FacePlayer()
+        {
+            Vector3 p = _player.position; p.y = transform.position.y;
+            Vector3 dir = p - transform.position;
+            if (dir.sqrMagnitude > 0.001f)
+            {
+                var target = Quaternion.LookRotation(dir);
+                transform.rotation = Quaternion.Slerp(transform.rotation, target, TurnSpeed * Time.deltaTime);
+            }
+        }
+
+        // 由 attack_A 片段已烘焙的动画事件（EnableHitbox@0.4 / DisableHitbox@0.6）调用
+        public void EnableHitbox()  { if (EnemyHitbox != null) EnemyHitbox.enabled = true; }
+        public void DisableHitbox() { if (EnemyHitbox != null) EnemyHitbox.enabled = false; }
     }
 }
 ```
 
-- [ ] **Step 2: UIManager（单例 + 面板调度）**
+- [ ] **Step 2: 编译并确认零红色**
 
-```csharp
-using UnityEngine;
-using RPG.Core;
-namespace RPG.UI
-{
-    public class UIManager : MonoBehaviour
-    {
-        public static UIManager Instance { get; private set; }
-        public UIPanel[] Panels;
-        UIPanel _current;
-        void Awake() { Instance = this; }
-        public void OpenPanel(UIPanel p)
-        {
-            if (_current != null) _current.Hide();
-            _current = p;
-            p.Show();
-            InputRouter.Instance.PushContext(InputContext.UI);
-        }
-        public void ClosePanel()
-        {
-            if (_current == null) return;
-            _current.Hide();
-            _current = null;
-            InputRouter.Instance.PopContext();
-        }
-        public bool HasOpenPanel => _current != null;
-    }
-}
+Run: `refresh_unity(scope=scripts, compile=request, wait_for_ready=true)` + `read_console(types=["error"])`
+Expected: 无 error
+
+- [ ] **Step 3: 提交**
+
+```bash
+git add Assets/RPG/Scripts/Gameplay/Enemy.cs Assets/RPG/Scripts/Gameplay/Enemy.cs.meta
+git commit -m "feat(combat): add Enemy AI (idle+range attack) reusing attack_A anim events
+
+Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 ```
-
-- [ ] **Step 3: HUDPanel + ItemPickedUp 事件**
-
-```csharp
-// ItemPickedUp.cs
-namespace RPG.UI { public struct ItemPickedUp { public string ItemId; } }
-```
-
-```csharp
-// HUDPanel.cs
-using UnityEngine;
-using UnityEngine.UI;
-using TMPro;
-using RPG.Core;
-using RPG.Interaction;
-namespace RPG.UI
-{
-    public class HUDPanel : MonoBehaviour
-    {
-        public Image HealthFill;
-        public TMP_Text PlayerName;
-        public TMP_Text HintText;
-        void Start()
-        {
-            PlayerName.text = "旅行者";
-            EventBus.Subscribe<InteractHintChanged>(OnHint);
-            UpdateHealth();
-        }
-        void OnDestroy() { EventBus.Unsubscribe<InteractHintChanged>(OnHint); }
-        void OnHint(InteractHintChanged e) { HintText.text = e.Hint; }
-        public void UpdateHealth() { HealthFill.fillAmount = (float)GameState.Instance.PlayerHP / GameState.Instance.PlayerMaxHP; }
-    }
-}
-```
-
-- [ ] **Step 4: 装配 Canvas + HUD**
-
-unity-mcp `manage_ui`：
-1. 场景建 Canvas（Overlay, Scaler 1920×1080）+ EventSystem
-2. Canvas 下建 HUD 物体：左上血条背景+fill Image、TMP 名字、右上灰色 RawImage（Minimap 占位）、底部居中 TMP 提示文本
-3. 挂 HUDPanel 并拖拽引用
-4. Canvas 下建 UIManager 物体挂 UIManager
-
-- [ ] **Step 5: 验证**
-
-Play：血条满值、名字显示、走近宝箱底部出"按 F 开启宝箱"，离开消失。
 
 ---
 

@@ -3,10 +3,6 @@ using UnityEngine.SceneManagement;
 
 namespace RPG.Core
 {
-    /// <summary>
-    /// JsonUtility 不能直接序列化 Dictionary&lt;string,string&gt;，
-    /// 装备信息拆成两个平行数组：equipSlots[i] 对应 equipIds[i]。
-    /// </summary>
     [System.Serializable]
     public class SaveData
     {
@@ -16,19 +12,25 @@ namespace RPG.Core
         public string[] equipIds = new string[0];
         public int hp;
         public string scene;
+        public string saveTime;
     }
 
-    /// <summary>
-    /// 存档数据容器（纯数据，不依赖 RPG.Player，避免 Core → Player 程序集成环）。
-    /// 实际的保存/恢复逻辑在 RPG.Player.SaveApplier 中。
-    /// </summary>
+    [System.Serializable]
+    public class SaveMeta
+    {
+        public string[] time = new string[3];
+        public string[] scene = new string[3];
+        public bool[] exists = new bool[3];
+    }
+
+    /// <summary>3 槽位存档（PlayerPrefs）。槽位编号 1..3。</summary>
     public class SaveSystem : MonoBehaviour
     {
         public static SaveSystem Instance { get; private set; }
-        const string KEY = "RPG_Save";
+        const int SlotCount = 3;
+        const string MetaKey = "RPG_SaveMeta";
 
-        /// <summary>由 SaveApplier 在保存前写入当前数据；为 null 表示本运行期未捕获过。</summary>
-        public SaveData PendingData { get; set; }
+        static string SlotKey(int slot) => "RPG_Save_" + slot;
 
         void Awake()
         {
@@ -36,58 +38,75 @@ namespace RPG.Core
             Instance = this;
         }
 
-        public bool HasSave() => PlayerPrefs.HasKey(KEY);
+        bool ValidSlot(int slot) => slot >= 1 && slot <= SlotCount;
 
-        public void Write(SaveData d)
+        public bool HasSlot(int slot) => ValidSlot(slot) && PlayerPrefs.HasKey(SlotKey(slot));
+
+        public SaveData LoadSlot(int slot)
         {
-            if (d == null) return;
-            PlayerPrefs.SetString(KEY, JsonUtility.ToJson(d));
+            if (!HasSlot(slot)) return null;
+            try { return JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(SlotKey(slot))); }
+            catch (System.Exception e) { Debug.LogWarning("[SaveSystem] 槽" + slot + "解析失败: " + e.Message); return null; }
+        }
+
+        public void WriteSlot(int slot, SaveData d)
+        {
+            if (!ValidSlot(slot) || d == null) return;
+            PlayerPrefs.SetString(SlotKey(slot), JsonUtility.ToJson(d));
+            PlayerPrefs.Save();
+            WriteMeta(slot, d);
+        }
+
+        public void ClearSlot(int slot)
+        {
+            if (!ValidSlot(slot)) return;
+            PlayerPrefs.DeleteKey(SlotKey(slot));
+            PlayerPrefs.Save();
+            WriteMeta(slot, null);
+        }
+
+        public void ClearAll()
+        {
+            for (int i = 1; i <= SlotCount; i++) { PlayerPrefs.DeleteKey(SlotKey(i)); }
+            PlayerPrefs.DeleteKey(MetaKey);
             PlayerPrefs.Save();
         }
 
-        public SaveData Load()
+        /// <summary>读取三槽元信息（时间/场景/是否存在）。</summary>
+        public SaveMeta GetMeta()
         {
-            if (!HasSave()) return null;
-            try
-            {
-                return JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(KEY));
-            }
-            catch (System.Exception e)
-            {
-                Debug.LogWarning("[SaveSystem] 存档解析失败: " + e.Message);
-                return null;
-            }
+            var meta = LoadMeta();
+            // 以实际 key 存在性为准，校正 exists
+            for (int i = 0; i < SlotCount; i++)
+                meta.exists[i] = PlayerPrefs.HasKey(SlotKey(i + 1));
+            return meta;
         }
 
-        /// <summary>清空存档（供"新游戏"使用）。</summary>
-        public void Clear()
+        SaveMeta LoadMeta()
         {
-            PlayerPrefs.DeleteKey(KEY);
-            PlayerPrefs.Save();
+            if (!PlayerPrefs.HasKey(MetaKey)) return new SaveMeta();
+            try { return JsonUtility.FromJson<SaveMeta>(PlayerPrefs.GetString(MetaKey)); }
+            catch { return new SaveMeta(); }
         }
 
-        void OnApplicationQuit()
+        void WriteMeta(int slot, SaveData d)
         {
-            // 单一保存入口：先让 SaveApplier 捕获玩家数据（反射，Player 程序集），再统一写盘。
-            // 不再依赖"SaveApplier.OnApplicationQuit 先于本回调执行"的事件顺序。
-            var t = System.Type.GetType("RPG.Player.SaveApplier, RPG.Player");
-            if (t != null)
+            var meta = LoadMeta();
+            int i = slot - 1;
+            if (d != null)
             {
-                var inst = t.GetProperty("Instance",
-                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null);
-                if (inst != null)
-                    t.GetMethod("CaptureForQuit",
-                        System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
-                        ?.Invoke(inst, null);
+                meta.time[i] = d.saveTime ?? "";
+                meta.scene[i] = d.scene ?? "";
+                meta.exists[i] = true;
             }
             else
             {
-                Debug.LogWarning("[SaveSystem] 反射找不到 RPG.Player.SaveApplier，退出自动保存跳过捕获。");
+                meta.time[i] = "";
+                meta.scene[i] = "";
+                meta.exists[i] = false;
             }
-
-            if (PendingData == null) return;
-            PendingData.scene = SceneManager.GetActiveScene().name;
-            Write(PendingData);
+            PlayerPrefs.SetString(MetaKey, JsonUtility.ToJson(meta));
+            PlayerPrefs.Save();
         }
     }
 }
