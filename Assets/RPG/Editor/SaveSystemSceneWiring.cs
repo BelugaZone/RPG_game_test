@@ -253,7 +253,7 @@ public static class SaveSystemSceneWiring
         var c = calls.GetArrayElementAtIndex(idx);
         c.FindPropertyRelative("m_Target").objectReferenceValue = target;
         c.FindPropertyRelative("m_MethodName").stringValue = method;
-        c.FindPropertyRelative("m_Mode").enumValueIndex = 2; // Int
+        c.FindPropertyRelative("m_Mode").enumValueIndex = 3; // PersistentListenerMode.Int (EventDefined=0,Object=1,Float=2,Int=3,String=4,Bool=5)
         c.FindPropertyRelative("m_Arguments.m_IntArgument").intValue = intArg;
         c.FindPropertyRelative("m_CallState").enumValueIndex = 1; // Persisted
         bso.ApplyModifiedProperties();
