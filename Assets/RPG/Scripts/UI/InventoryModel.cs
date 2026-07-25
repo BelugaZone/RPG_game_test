@@ -11,8 +11,12 @@ namespace RPG.UI
         public List<RPG.Data.ItemDef> Items = new List<RPG.Data.ItemDef>();
         public RPG.Data.ItemDef[] AllItemDefs; // 编辑器里拖入 potion 等
 
+        public static InventoryModel Instance { get; private set; }
+
         void Start()
         {
+            if (Instance != null) { Destroy(gameObject); return; }
+            Instance = this;
             EventBus.Subscribe<ItemPickedUp>(OnPick);
             if (StartingItems != null)
             {
@@ -25,7 +29,7 @@ namespace RPG.UI
                     EventBus.Publish(new InventoryChanged());
             }
         }
-        void OnDestroy() => EventBus.Unsubscribe<ItemPickedUp>(OnPick);
+        void OnDestroy() { if (Instance == this) Instance = null; EventBus.Unsubscribe<ItemPickedUp>(OnPick); }
         void OnPick(ItemPickedUp e)
         {
             var def = FindById(e.ItemId);
