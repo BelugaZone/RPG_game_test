@@ -2,8 +2,8 @@
 
 - 日期: 2026-07-25
 - 分支: feat/combat-enemy-demo
-- 范围: 主场景（Main.unity）
-- 关联: 在现有背包/装备/交互系统上增加"药水使用"与"宝箱浏览拾取"两项功能
+- 范围: 主场景（Main.unity）演示；跨场景能力由子项目 1 持久 UI 地基提供（ChestPanel 在持久 `UISystem.prefab` 中，任意场景的宝箱均可用）
+- 关联: 在现有背包/装备/交互系统上增加"药水使用"与"宝箱浏览拾取"两项功能。依赖子项目 1（持久 UI 地基）已完成
 
 ## 1. 目标
 
@@ -133,7 +133,7 @@ public class Chest : MonoBehaviour, IInteractable
 
 #### 4.2.2 ChestPanel
 
-新增 `Assets/RPG/Scripts/UI/ChestPanel.cs`，继承 `UIPanel`，单例（同 `UIManager`/`PlayerHealth`）。场景 UI Canvas 下挂一个实例。
+新增 `Assets/RPG/Scripts/UI/ChestPanel.cs`，继承 `UIPanel`，单例（同 `UIManager`/`PlayerHealth`/`SaveSlotPanel`）。**挂入持久 `Assets/Resources/UISystem.prefab`**（子项目 1 建立的地基），故任意场景的宝箱都能 `ChestPanel.Instance.Open(this)`。物品注册表经 `InventoryModel.Instance`（子项目 1 已持久化的单例）解析，无需场景内拖入引用。
 
 ```csharp
 public class ChestPanel : UIPanel
@@ -142,7 +142,6 @@ public class ChestPanel : UIPanel
     public Transform SlotGridRoot;
     public GameObject SlotPrefab;          // InventorySlot.prefab（运行时加 ChestSlot 组件）
     public TMP_Text HeaderLabel;
-    public InventoryModel PlayerInventory; // 场景中拖入
     readonly List<RPG.Data.ItemDef> _contents = new List<RPG.Data.ItemDef>();
     Chest _chest;
 
@@ -153,10 +152,11 @@ public class ChestPanel : UIPanel
     {
         _chest = chest;
         _contents.Clear();
-        if (chest != null && PlayerInventory != null)
+        var inv = RPG.UI.InventoryModel.Instance;          // 持久单例（子项目 1）
+        if (chest != null && inv != null)
             foreach (var id in chest.ItemIds)
             {
-                var def = PlayerInventory.FindById(id);
+                var def = inv.FindById(id);
                 if (def != null) _contents.Add(def);
             }
         UIManager.Instance.OpenPanel(this);   // push UI ctx → 解锁鼠标
@@ -166,7 +166,7 @@ public class ChestPanel : UIPanel
     public void Take(int index)              // ChestSlot 点击回调
     {
         if (index < 0 || index >= _contents.Count) return;
-        PlayerInventory?.Add(_contents[index]);
+        InventoryModel.Instance?.Add(_contents[index]);
         _contents.RemoveAt(index);
         Refresh();
     }
@@ -210,13 +210,12 @@ public class ChestSlot : MonoBehaviour,
 
 #### 4.2.4 Asmdef
 
-`ChestPanel`（RPG.UI）引用 `Chest`（RPG.Interaction）。若 RPG.UI 的 asmdef 尚未引用 RPG.Interaction，补充该引用。其余引用关系（UI→Data/UI→Core/UI→Player）已存在。
+`ChestPanel`（RPG.UI）引用 `Chest`（RPG.Interaction）。RPG.UI 的 asmdef 已引用 RPG.Interaction（子项目 1 已核实），无需改动。
 
 ### 4.3 场景连接
 
 - **主场景宝箱**: `Chest` 组件 `ItemId: potion` → `ItemIds: ["potion","potion","potion"]`（3 瓶）。其余字段不变。
-- **UI Canvas 新增 ChestPanel 实例**: 参照 InventoryPanel 层级，挂 `ChestPanel`+`CanvasGroup`；接线 `SlotGridRoot`(GridLayoutGroup)/`SlotPrefab`(InventorySlot.prefab)/`HeaderLabel`(TMP_Text)/`PlayerInventory`(场景 InventoryModel)。初始由 `UIPanel.Awake → SetClosedImmediate()` 隐藏。
-- **Forest 场景** 不在本次范围（仅 Main 演示）。
+- **持久 `UISystem.prefab` 新增 ChestPanel 实例**: 参照 InventoryPanel 层级，挂 `ChestPanel`+`CanvasGroup`；接线 `SlotGridRoot`(GridLayoutGroup)/`SlotPrefab`(InventorySlot.prefab)/`HeaderLabel`(TMP_Text)。无需 `PlayerInventory` 引用（用 `InventoryModel.Instance`）。初始由 `UIPanel.Awake → SetClosedImmediate()` 隐藏。因在持久预制体中，任意场景的宝箱均可打开。
 - **Potion.asset** 按 4.1.1 转为 `ConsumableDef`。
 
 ## 5. 数据流
@@ -255,7 +254,7 @@ public class ChestSlot : MonoBehaviour,
 - 不做箱子拿空自动关闭（手动 Esc/F）。
 - 不做拖拽入箱（仅点击拾取，单向 箱子→背包）。
 - 不修改背包预览相机/装备槽逻辑。
-- Forest 场景不在本次范围（仅 Main）。
+- 跨场景能力由子项目 1 持久 UI 地基提供，本子项目不在其他场景放宝箱（仅 Main 演示），但架构上任意场景可用。
 
 ## 8. 影响面（既有代码改动清单）
 
@@ -269,5 +268,5 @@ public class ChestSlot : MonoBehaviour,
 | `Interaction/Chest.cs` | `ItemId`→`ItemIds[]`，Interact 开面板 |
 | `UI/ChestPanel.cs` | 新增 |
 | `UI/ChestSlot.cs` | 新增 |
-| `Scenes/Main.unity` | 宝箱 ItemIds×3；UI Canvas 加 ChestPanel 实例并接线 |
-| RPG.UI asmdef | 视情况加 RPG.Interaction 引用 |
+| `Resources/UISystem.prefab` | 加 ChestPanel 实例并接线（持久层，跨场景） |
+| `Scenes/Main.unity` | 宝箱 ItemIds×3 |
