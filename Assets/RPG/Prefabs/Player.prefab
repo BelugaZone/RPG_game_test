@@ -58,8 +58,8 @@ BoxCollider:
   m_IsTrigger: 1
   m_Enabled: 1
   serializedVersion: 2
-  m_Size: {x: 0.4, y: 0.4, z: 1}
-  m_Center: {x: 0, y: 0, z: 0.5}
+  m_Size: {x: 0.8068977, y: 0.4, z: 1}
+  m_Center: {x: -0.20344931, y: 0.0000048308907, z: 0.49998716}
 --- !u!1001 &607830073
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -128,6 +128,30 @@ PrefabInstance:
       propertyPath: m_Controller
       value: 
       objectReference: {fileID: 9100000, guid: 343addd90ab6ea644861dade3ff2c8ab, type: 2}
+    - target: {fileID: 3098211888466864360, guid: 1d87e5a642aed9b4f87eb95997b75556, type: 3}
+      propertyPath: m_Size.x
+      value: 2.1133893
+      objectReference: {fileID: 0}
+    - target: {fileID: 3098211888466864360, guid: 1d87e5a642aed9b4f87eb95997b75556, type: 3}
+      propertyPath: m_Size.y
+      value: 0.57744694
+      objectReference: {fileID: 0}
+    - target: {fileID: 3098211888466864360, guid: 1d87e5a642aed9b4f87eb95997b75556, type: 3}
+      propertyPath: m_Size.z
+      value: 0.31111524
+      objectReference: {fileID: 0}
+    - target: {fileID: 3098211888466864360, guid: 1d87e5a642aed9b4f87eb95997b75556, type: 3}
+      propertyPath: m_Center.x
+      value: 0.3931308
+      objectReference: {fileID: 0}
+    - target: {fileID: 3098211888466864360, guid: 1d87e5a642aed9b4f87eb95997b75556, type: 3}
+      propertyPath: m_Center.y
+      value: -0.031644285
+      objectReference: {fileID: 0}
+    - target: {fileID: 3098211888466864360, guid: 1d87e5a642aed9b4f87eb95997b75556, type: 3}
+      propertyPath: m_Center.z
+      value: 0.000000040978193
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: 5900710859872564586, guid: 1d87e5a642aed9b4f87eb95997b75556, type: 3}
@@ -248,6 +272,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a9a8b8ee085f4520bd482380b4e58306, type: 2}
   - {fileID: 11400000, guid: e63283a4b9464d03b466750567440f73, type: 2}
   - {fileID: 11400000, guid: 3e880e0ea81e7114fb98ad69c38989e8, type: 2}
+  - {fileID: 11400000, guid: 4c3ef8c9da47b124e9ef82ad562f59c9, type: 2}
 --- !u!114 &607830084
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -39,6 +39,15 @@ namespace RPG.Player
                     if (container != null) SetChildrenVisible(container, false);
                 }
             }
+
+            // 防止 Unity 的生命周期竞争（如 SceneLoader 跨场景恢复比 Start 执行得早，导致网格被错误隐藏）
+            // 在此重新刷新当前 Current 里已记录的装备
+            var alreadyEquippedIds = new System.Collections.Generic.List<string>(Current.Values);
+            foreach(var itemId in alreadyEquippedIds)
+            {
+                var def = FindDef(itemId);
+                if (def != null) Equip(def);
+            }
         }
 
         public void Equip(RPG.Data.EquipmentDef def)

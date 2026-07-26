@@ -36,6 +36,7 @@ namespace RPG.Player
                     _isCharging = false;
                     _anim.SetBowCharging(false);
                 }
+                CancelInvoke(nameof(Shoot));
                 return;
             }
 
@@ -43,6 +44,7 @@ namespace RPG.Player
             if (InputRouter.Instance.AttackHeld && !_isCharging)
             {
                 _isCharging = true;
+                CancelInvoke(nameof(Shoot));
                 _anim.SetBowCharging(true);
             }
             else if (InputRouter.Instance.AttackReleased && _isCharging)
@@ -50,7 +52,7 @@ namespace RPG.Player
                 _isCharging = false;
                 _anim.SetBowCharging(false);
                 _anim.TriggerShootBow();
-                Shoot();
+                Invoke(nameof(Shoot), 0.5f);
             }
         }
         

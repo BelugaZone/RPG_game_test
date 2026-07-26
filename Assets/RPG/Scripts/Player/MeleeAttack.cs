@@ -42,13 +42,16 @@ namespace RPG.Player
 
         // 动画事件（EnableHitbox/DisableHitbox）只会派发到 Animator 所在物体，
         // 而 WeaponHitbox 挂在装备的武器上（骨骼子节点），需要在此中继转发。
-        WeaponHitbox _hitbox;
         WeaponHitbox Hitbox
         {
             get
             {
-                if (_hitbox == null) _hitbox = GetComponentInChildren<WeaponHitbox>(true);
-                return _hitbox;
+                var hitboxes = GetComponentsInChildren<WeaponHitbox>(false);
+                if (hitboxes.Length == 0) return null;
+                foreach(var h in hitboxes) {
+                    if (h.gameObject.name != "Hitbox") return h;
+                }
+                return hitboxes[0];
             }
         }
         public void EnableHitbox() { if (Hitbox != null) Hitbox.EnableHitbox(); }

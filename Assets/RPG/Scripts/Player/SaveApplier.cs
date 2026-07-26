@@ -71,7 +71,7 @@ namespace RPG.Player
         {
             // 等一帧让新场景 PlayerController.Awake 设置 Instance。
             yield return null;
-            if (PlayerController.Instance == null) yield return null;
+            if (PlayerController.Instance == null) yield break;
             // 跨场景只恢复 HP + 装备；位置由出生点/槽位路径负责。
             if (GameState.Instance != null)
                 GameState.Instance.PlayerHP = d.hp;

@@ -39,5 +39,14 @@ namespace RPG.UI
         {
             HealthFill.fillAmount = (float)GameState.Instance.PlayerHP / GameState.Instance.PlayerMaxHP;
         }
+
+        void Update()
+        {
+            bool inMainMenu = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "MainMenu";
+            if (transform.childCount > 0 && transform.GetChild(0).gameObject.activeSelf == inMainMenu)
+            {
+                foreach(Transform child in transform) child.gameObject.SetActive(!inMainMenu);
+            }
+        }
     }
 }

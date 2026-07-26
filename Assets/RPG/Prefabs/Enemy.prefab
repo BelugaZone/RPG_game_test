@@ -3458,6 +3458,11 @@ MonoBehaviour:
   AttackCooldown: 1.5
   TurnSpeed: 8
   EnemyHitbox: {fileID: 7859286182222353724}
+  AnimAttack: Attack
+  AnimDamage: Damage
+  AnimDead: Dead
+  AttackHitboxDelay: 0.4
+  AttackHitboxDuration: 0.2
 --- !u!136 &5257140001420920747
 CapsuleCollider:
   m_ObjectHideFlags: 0
