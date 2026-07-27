@@ -88,7 +88,8 @@ namespace RPG.Core
             else
             {
                 // 跨场景转移：把离开场景时抓取的装备/HP 应用到新玩家。
-                // ApplyPending 内部会等一帧让 PlayerController.Awake 跑完再应用。
+                // 实际装备恢复由新玩家 EquipmentManager.Start 消费 SaveApplier 的待恢复数据完成；
+                // 此处 ApplyPending 仅作兜底（新玩家无 EquipmentManager 时）。
                 SaveApplierBridgeNoArg("ApplyPending");
                 // 若没有抓取到状态（如首次进入），退回出生点。
                 var spawn = GameObject.Find(spawnPoint);

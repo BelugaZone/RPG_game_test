@@ -56,37 +56,25 @@ namespace RPG.Player
             _pendingTransfer = d;
         }
 
-        /// <summary>跨场景（非槽位）转移：把 CaptureCurrent 抓取的装备/HP 应用到新场景的玩家。
-        /// 场景加载后由 SceneLoader 反射调用。槽位读档走 Apply(slot data)，不经过这里。</summary>
+        /// <summary>跨场景转移恢复入口（由 SceneLoader 反射调用）。
+        /// 注意：此方法在新场景“激活之前”就会被调用（旧玩家尚存活、新玩家尚未 Awake），
+        /// 因此绝不能在此消费 _pendingTransfer，否则会装备到即将销毁的旧玩家身上，
+        /// 而新玩家的 EquipmentManager.Start 拿不到待恢复数据 → 进新场景手上装备消失。
+        /// 实际恢复完全交由新玩家 EquipmentManager.Start 通过 ConsumePendingTransfer 完成。
+        /// 本方法保留为反射入口，但不做任何事。
+        /// </summary>
         public void ApplyPending()
         {
-            if (_pendingTransfer == null) return;
-            var d = _pendingTransfer;
-            _pendingTransfer = null;
-            // 新场景的 Player 可能尚未在首帧实例化完成（Start 未跑），延迟到下一帧再应用。
-            StartCoroutine(DeferApply(d));
+            // 故意留空：由新玩家 EquipmentManager.Start 消费 _pendingTransfer。
         }
 
-        System.Collections.IEnumerator DeferApply(SaveData d)
+        /// <summary>新场景玩家的 EquipmentManager.Start 调用：取出并清空跨场景待恢复装备。
+        /// 由 Start（在新玩家上仅执行一次）消费，彻底消除“恢复 vs Start 隐藏”的竞态。</summary>
+        public static SaveData ConsumePendingTransfer()
         {
-            // 等一帧让新场景 PlayerController.Awake 设置 Instance。
-            yield return null;
-            if (PlayerController.Instance == null) yield break;
-            // 跨场景只恢复 HP + 装备；位置由出生点/槽位路径负责。
-            if (GameState.Instance != null)
-                GameState.Instance.PlayerHP = d.hp;
-            var em = PlayerController.Instance.GetComponent<EquipmentManager>();
-            if (em != null && d.equipSlots != null && d.equipIds != null)
-            {
-                int n = Mathf.Min(d.equipSlots.Length, d.equipIds.Length);
-                for (int i = 0; i < n; i++)
-                {
-                    var id = d.equipIds[i];
-                    if (string.IsNullOrEmpty(id) || em.AllDefs == null) continue;
-                    var def = System.Array.Find(em.AllDefs, x => x != null && x.ItemId == id);
-                    if (def != null) em.Equip(def);
-                }
-            }
+            var d = _pendingTransfer;
+            _pendingTransfer = null;
+            return d;
         }
 
         void ApplyToPlayer(SaveData d, PlayerController p)

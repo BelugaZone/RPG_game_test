@@ -48,6 +48,27 @@ namespace RPG.Player
                 var def = FindDef(itemId);
                 if (def != null) Equip(def);
             }
+
+            // 跨场景（非槽位）转移：在此处消费 SaveApplier 抓取的待恢复装备。
+            // 必须由 Start 消费（新玩家上仅执行一次），否则 DeferApply 提前 Equip 的网格
+            // 会被本方法“隐藏所有容器”覆盖，导致进新场景后手上装备消失。
+            var pending = SaveApplier.ConsumePendingTransfer();
+            if (pending != null)
+            {
+                if (GameState.Instance != null && pending.hp > 0)
+                    GameState.Instance.PlayerHP = pending.hp;
+                if (pending.equipSlots != null && pending.equipIds != null)
+                {
+                    int n = Mathf.Min(pending.equipSlots.Length, pending.equipIds.Length);
+                    for (int i = 0; i < n; i++)
+                    {
+                        var id = pending.equipIds[i];
+                        if (string.IsNullOrEmpty(id) || AllDefs == null) continue;
+                        var def = System.Array.Find(AllDefs, x => x != null && x.ItemId == id);
+                        if (def != null) Equip(def);
+                    }
+                }
+            }
         }
 
         public void Equip(RPG.Data.EquipmentDef def)
@@ -91,7 +112,7 @@ namespace RPG.Player
                 Debug.LogWarning("[EquipmentManager] 网格未找到: " + def.MeshName + "（装备 " + def.ItemId + "）", this);
                 return;
             }
-            
+
             // 启用目标网格
             SetMeshVisible(targetMesh, true);
             Current[def.Slot] = def.ItemId;

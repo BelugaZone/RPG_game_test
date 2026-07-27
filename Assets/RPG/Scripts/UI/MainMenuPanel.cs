@@ -7,6 +7,7 @@ namespace RPG.UI
     public class MainMenuPanel : UIPanel
     {
         public Button ContinueButton;
+        public Button QuitButton;
 
         void Start()
         {
@@ -23,6 +24,11 @@ namespace RPG.UI
                     any = meta.exists[0] || meta.exists[1] || meta.exists[2];
                 }
                 ContinueButton.interactable = any;
+            }
+
+            if (QuitButton != null)
+            {
+                QuitButton.onClick.AddListener(OnQuit);
             }
         }
 
@@ -46,6 +52,14 @@ namespace RPG.UI
             SaveSlotPanel.Instance.OpenLoad();
         }
 
-        public void OnQuit() => Application.Quit();
+        public void OnQuit()
+        {
+#if UNITY_EDITOR
+            // Stop play mode when running in the Unity editor
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
     }
 }

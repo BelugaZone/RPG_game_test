@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6192ce80cf6f6e44fb47fd97bbd65fa5, type: 3}
+  m_Name: spear
+  m_EditorClassIdentifier: 
+  ItemId: spear
+  DisplayName: "\u957F\u77DB"
+  Description: 
+  Icon: {fileID: 21300000, guid: ffec4728673193e46957e6c0d141c8a2, type: 3}
+  Slot: 
+  MeshName: BRB_weapon_spear
+  IsTwoHanded: 1
